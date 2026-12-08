@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { v2 as cloudinary } from "cloudinary";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const activeOnly = url.searchParams.get("active") === "true";
   const limit = Number(url.searchParams.get("limit") || "0");
 
-  const admin = supabaseAdmin();
+  const admin = db();
   let q = admin
     .from("products_banners")
     .select("*")
@@ -22,12 +23,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   const body = await req.json().catch(() => ({}));
   const { image_url, sort = 0, active = true } = body || {};
   if (!image_url || typeof image_url !== "string") {
     return NextResponse.json({ error: "image_url 必填" }, { status: 400 });
   }
-  const admin = supabaseAdmin();
+  const admin = db();
 
   // 限制最多 5 張
   const { count, error: cntErr } = await admin
@@ -47,6 +51,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   const url = new URL(req.url);
   const idRaw = url.searchParams.get("id");
   if (!idRaw) return NextResponse.json({ error: "缺少 id" }, { status: 400 });
@@ -57,7 +64,7 @@ export async function PUT(req: NextRequest) {
   for (const k of allowed) if (k in body) patch[k] = (body as any)[k];
   if (Object.keys(patch).length === 0)
     return NextResponse.json({ error: "No valid fields" }, { status: 400 });
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("products_banners")
     .update(patch)
@@ -69,11 +76,14 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   const url = new URL(req.url);
   const idRaw = url.searchParams.get("id");
   if (!idRaw) return NextResponse.json({ error: "缺少 id" }, { status: 400 });
   const id = Number(idRaw);
-  const admin = supabaseAdmin();
+  const admin = db();
 
   // Get banner info first
   const { data: banner } = await admin.from("products_banners").select("image_url").eq("id", id).single();

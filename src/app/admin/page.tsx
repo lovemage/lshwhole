@@ -23,6 +23,7 @@ import ShippingSettings from "@/components/admin/ShippingSettings";
 import EmailTemplateManager from "@/components/admin/EmailTemplateManager";
 import SpecTemplateManager from "@/components/admin/SpecTemplateManager";
 import BlogManager from "@/components/admin/BlogManager";
+import { getSessionUser } from "@/lib/authClient";
 
 function AdminDashboard() {
   const router = useRouter();
@@ -37,46 +38,19 @@ function AdminDashboard() {
   useEffect(() => {
     const checkPermissions = async () => {
       try {
-        const { supabase } = await import("@/lib/supabase").then((m) => ({ supabase: m.supabase }));
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+        const user = await getSessionUser();
         if (!user) {
           router.replace("/login?next=/admin");
           return;
         }
-
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData.session?.access_token;
-        if (!token) {
-          router.replace("/login?next=/admin");
-          return;
-        }
-
-        const profileRes = await fetch("/api/profile", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        if (!profileRes.ok) {
-          router.replace("/login?next=/admin");
-          return;
-        }
-
-        const profile = await profileRes.json().catch(() => null);
-        if (!(profile as any)?.is_admin) {
+        if (!user.isAdmin) {
           router.replace("/");
           return;
         }
 
         setCurrentUserId(user.id);
         setCurrentUserEmail(user.email || null);
-        const res = await fetch("/api/admin/sub-accounts", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const res = await fetch("/api/admin/sub-accounts");
         if (res.ok) {
           const accounts = await res.json();
           const myAccount = accounts.find((acc: any) => acc.user_id === user.id);

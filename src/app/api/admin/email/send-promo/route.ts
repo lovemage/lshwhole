@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { templateKey, productIds } = body; // productIds: number[] | undefined
 
@@ -30,7 +34,7 @@ export async function POST(request: NextRequest) {
     // 2. Fetch Products to populate {product_list}
     let query = admin
       .from("products")
-      .select("id, title_zh, title_original, retail_price_twd, images")
+      .select("id, title_zh, title_original, retail_price_twd, product_images(url, sort)")
       .eq("status", "published");
 
     if (productIds && Array.isArray(productIds) && productIds.length > 0) {
@@ -47,7 +51,7 @@ export async function POST(request: NextRequest) {
       productListHtml = `<div style="max-width: 100%;">`;
       products.forEach(p => {
         const title = p.title_zh || p.title_original;
-        const image = (p.images && p.images.length > 0) ? p.images[0] : null;
+        const image = [...(p.product_images || [])].sort((a: any, b: any) => a.sort - b.sort)[0]?.url ?? null;
         
         productListHtml += `
           <div style="border: 1px solid #eee; border-radius: 8px; overflow: hidden; margin-bottom: 15px; background-color: #fff;">

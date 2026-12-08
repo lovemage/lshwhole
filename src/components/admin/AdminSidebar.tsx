@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { NAV_GROUPS } from "./constants";
-import { supabase } from "@/lib/supabase";
+import { signOut } from "@/lib/authClient";
 
 interface AdminSidebarProps {
   activeNav: string;
@@ -61,7 +61,7 @@ export default function AdminSidebar({
 
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut();
+      await signOut();
     } catch (e) {
       console.error("Admin logout failed:", e);
     } finally {

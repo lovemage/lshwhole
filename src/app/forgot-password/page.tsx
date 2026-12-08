@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { postAuth } from "@/lib/authClient";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -16,16 +16,9 @@ export default function ForgotPasswordPage() {
     setSuccess(false);
 
     try {
-      const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const redirectTo = origin ? `${origin}/reset-password` : undefined;
-
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email,
-        redirectTo ? { redirectTo } : undefined
-      );
-
-      if (resetError) {
-        setError(resetError.message);
+      const message = await postAuth("forgot-password", { email });
+      if (message) {
+        setError(message);
         return;
       }
 

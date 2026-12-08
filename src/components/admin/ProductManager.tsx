@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import { supabase } from "@/lib/supabase";
 
 interface ProductImage {
   url: string;
@@ -1769,12 +1768,9 @@ export default function ProductManager() {
                             const formData = new FormData();
                             formData.append("file", file);
 
-                            const { data: sessionData } = await supabase.auth.getSession();
-                            const token = sessionData.session?.access_token;
 
                             const res = await fetch("/api/upload", {
                               method: "POST",
-                              headers: token ? { Authorization: `Bearer ${token}` } : undefined,
                               body: formData
                             });
 

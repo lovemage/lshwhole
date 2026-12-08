@@ -6,7 +6,7 @@ import {
   resolveDirectoryFallbackCategory,
   resolveMappedCategoryBySourceCategoryId,
 } from "@/lib/doso/sourceCategoryStore";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 const KRW_TO_TWD_RATE = 0.024;
 const JPY_TO_TWD_RATE = 0.22;
@@ -72,7 +72,7 @@ const isLikelyNumericCategoryName = (value?: string | null) => {
 };
 
 const validateManualMergeCategoryIds = async (
-  admin: ReturnType<typeof supabaseAdmin>,
+  admin: ReturnType<typeof db>,
   ids: number[],
   expectedL1Id?: number | null
 ) => {
@@ -136,7 +136,7 @@ const validateManualMergeCategoryIds = async (
 };
 
 const validateL1CategoryId = async (
-  admin: ReturnType<typeof supabaseAdmin>,
+  admin: ReturnType<typeof db>,
   l1Id: number
 ) => {
   const { data, error } = await admin
@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const {
       sku,

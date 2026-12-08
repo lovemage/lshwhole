@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 查詢有主動上架商品的所有分類 ID
     const { data, error } = await admin

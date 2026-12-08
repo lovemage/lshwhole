@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
+import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
 
 // Configure Cloudinary
 cloudinary.config({
@@ -10,9 +11,8 @@ cloudinary.config({
 
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-    if (!authHeader) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await getCurrentUser())) {
+      return NextResponse.json({ error: "未登入" }, { status: 401 });
     }
 
     if (!process.env.CLOUDINARY_URL) {
@@ -58,10 +58,8 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-    if (!authHeader) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const denied = await denyNonAdmin();
+    if (denied) return denied;
 
     if (!process.env.CLOUDINARY_URL) {
       return NextResponse.json({ error: "Upload service not configured" }, { status: 500 });

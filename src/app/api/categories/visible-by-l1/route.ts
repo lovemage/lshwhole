@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 export async function GET() {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { data, error } = await admin
       .from("product_category_map")

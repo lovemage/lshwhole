@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
-import { createClient } from "@supabase/supabase-js";
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
 
 /**
  * GET /api/member/permissions
@@ -9,24 +9,12 @@ import { createClient } from "@supabase/supabase-js";
  */
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("Authorization") || request.headers.get("authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!authHeader?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
-      return NextResponse.json({ error: "未登入或憑證無效" }, { status: 401 });
-    }
-
-    const client = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
-    const { data: { user }, error: userError } = await client.auth.getUser();
-    if (userError || !user) {
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json({ error: "未登入" }, { status: 401 });
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 查詢會員資料
     const { data: profile, error: profileError } = await admin

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 /**
  * GET /api/limited-time-products
@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase";
  */
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // Get current time in UTC ISO string
     const now = new Date().toISOString();

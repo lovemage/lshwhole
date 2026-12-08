@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { decryptDosoPassword, encryptDosoPassword } from "@/lib/doso/credentialCrypto";
 import type { DosoCredentialSource } from "@/lib/doso/targets";
 
@@ -20,7 +20,7 @@ interface StoredDosoCredentialsValue {
 }
 
 const readStoredValue = async (source: CredentialSource): Promise<StoredDosoCredentialsValue | null> => {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("system_settings")
     .select("value")
@@ -94,7 +94,7 @@ export const saveCredentials = async (
     };
   }
 
-  const admin = supabaseAdmin();
+  const admin = db();
   const value: StoredDosoCredentialsValue = {
     username,
     password_encrypted: encrypted.password_encrypted,

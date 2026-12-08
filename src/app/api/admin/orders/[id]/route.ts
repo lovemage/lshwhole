@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 interface OrderItemRow {
   id: number;
@@ -26,9 +27,12 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const { id } = await params;
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { data: order, error } = await admin
       .from("orders")
@@ -129,9 +133,12 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const { id } = await params;
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     
     console.log("PUT /api/admin/orders/[id] body:", body);

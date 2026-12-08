@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser } from "@/lib/authClient";
 
 interface TopupRecord {
   id: string | number;
@@ -25,39 +25,20 @@ export default function TopupHistoryPage() {
     const fetchTopupHistory = async () => {
       try {
         setLoading(true);
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
+        const user = await getSessionUser();
+        if (!user) {
           router.push("/login");
           return;
         }
 
-        // 1. Fetch Ledger (Success)
-        const { data: ledgerData, error: ledgerError } = await supabase
-          .from("wallet_ledger")
-          .select("id, type, amount_twd, external_ref, note, created_at")
-          .eq("user_id", session.user.id)
-          .eq("type", "TOPUP")
-          .order("created_at", { ascending: false });
-
-        if (ledgerError) {
-          console.error("Error fetching ledger:", ledgerError);
+        const res = await fetch("/api/member/topup-history");
+        if (!res.ok) {
           setError("載入儲值記錄失敗");
           return;
         }
+        const { ledger: ledgerData, requests: requestData } = await res.json();
 
-        // 2. Fetch Requests (Pending/Rejected)
-        const { data: requestData, error: reqError } = await supabase
-          .from("wallet_topup_requests")
-          .select("id, amount_twd, status, created_at, bank_account_last_5, note")
-          .eq("user_id", session.user.id)
-          .in("status", ["PENDING", "REJECTED"])
-          .order("created_at", { ascending: false });
-
-        if (reqError) {
-          console.error("Error fetching requests:", reqError);
-        }
-
-        // 3. Combine
+        // Combine
         const combinedRecords: TopupRecord[] = [];
 
         // Map Ledger items

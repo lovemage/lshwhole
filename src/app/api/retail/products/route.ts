@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
-import { createClient } from "@supabase/supabase-js";
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
 
  const ensureHttps = (url: string | null | undefined) =>
   url ? url.replace(/^http:/, "https:") : null;
@@ -8,7 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 // 公開商品列表（僅發佈商品），支援搜尋、分類過濾（含子分類）和標籤篩選
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
     const limit = Number(searchParams.get("limit") || "48");
     const offset = Number(searchParams.get("offset") || "0");
@@ -19,28 +19,10 @@ export async function GET(request: NextRequest) {
     // 嘗試根據 Authorization header 取得目前會員 tier（零售 / 批發 / VIP）
     let userTier: "retail" | "wholesale" | "vip" | null = null;
     let allowedL1: number[] | null = null;
-    const authHeader =
-      request.headers.get("Authorization") || request.headers.get("authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const user = await getCurrentUser();
 
-    if (authHeader?.startsWith("Bearer ") && supabaseUrl && supabaseAnonKey) {
+    if (user) {
       try {
-        const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
-          global: {
-            headers: {
-              Authorization: authHeader,
-            },
-          },
-        });
-
-        const {
-          data: { user },
-        } = await supabaseUser.auth.getUser();
-
-        if (!user) {
-          return NextResponse.json({ error: "未登入" }, { status: 401 });
-        }
 
         const { data: profile, error: profileErr } = await admin
           .from("profiles")

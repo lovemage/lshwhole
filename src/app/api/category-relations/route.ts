@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
     const parentId = searchParams.get("parent_id");
     const childId = searchParams.get("child_id");
@@ -36,8 +37,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { parent_id, child_id } = body;
 
@@ -71,8 +75,11 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { parent_id, child_id } = body;
 

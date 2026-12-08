@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 /**
  * GET /api/admin/hot-products
  * 管理員查詢所有熱銷商品
  */
 export async function GET(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 查詢所有熱銷商品
     const { data: hotProducts, error: productsError } = await admin
@@ -37,8 +41,11 @@ export async function GET(request: NextRequest) {
  * Body: { product_ids: number[], hot_order?: number[] }
  */
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { product_ids } = body;
 
@@ -85,8 +92,11 @@ export async function POST(request: NextRequest) {
  * Body: { product_ids: number[] }
  */
 export async function DELETE(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { product_ids } = body;
 

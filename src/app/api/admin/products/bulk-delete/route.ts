@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 type BulkDeleteMode = "or" | "and";
 
@@ -55,8 +56,11 @@ function buildCategoryTreeIds(
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
 
     const days = parseDays(body?.days);

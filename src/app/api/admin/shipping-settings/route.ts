@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { data, error } = await admin.from("shipping_settings").select("*");
 
     if (error) {
@@ -24,8 +28,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     
     // body is expected to be an object like { rate_intl_kg: 200, ... }

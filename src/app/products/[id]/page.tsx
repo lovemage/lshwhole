@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser, signOut } from "@/lib/authClient";
 import CartBadge from "@/components/CartBadge";
 import { useMemberPermissions } from "@/lib/memberPermissions";
 import CountdownTimer from "@/components/CountdownTimer";
@@ -112,22 +112,12 @@ export default function ProductDetailPage() {
   useEffect(() => {
     const fetchAuthAndWallet = async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        const user = session?.user ?? null;
+        const user = await getSessionUser();
         if (user) {
           setCurrentUser({ email: user.email ?? null });
-          const { data: walletData, error: walletError } = await supabase
-            .from("wallets")
-            .select("balance_twd")
-            .eq("user_id", user.id)
-            .maybeSingle();
-          if (!walletError && walletData) {
-            setWalletBalance(walletData.balance_twd ?? 0);
-          } else {
-            setWalletBalance(0);
-          }
+          const profileRes = await fetch("/api/profile");
+          const profile = profileRes.ok ? await profileRes.json() : null;
+          setWalletBalance(profile?.balance_twd ?? 0);
         } else {
           setCurrentUser(null);
           setWalletBalance(null);
@@ -153,20 +143,7 @@ export default function ProductDetailPage() {
       try {
         setLoading(true);
 
-        const headers: HeadersInit = {};
-        try {
-          const { data } = await supabase.auth.getSession();
-          const token = data.session?.access_token;
-          if (token) {
-            headers["Authorization"] = `Bearer ${token}`;
-          }
-        } catch (e) {
-          console.error("取得登入狀態失敗（商品詳情）", e);
-        }
-
-        const response = await fetch(`/api/products/${params.id}`, {
-          headers,
-        });
+        const response = await fetch(`/api/products/${params.id}`);
 
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
@@ -453,7 +430,7 @@ export default function ProductDetailPage() {
                   <button
                     onClick={async () => {
                       try {
-                        await supabase.auth.signOut();
+                        await signOut();
                       } catch (e) {
                         console.error("登出失敗", e);
                       } finally {
@@ -580,7 +557,7 @@ export default function ProductDetailPage() {
                 <button
                   onClick={async () => {
                     try {
-                      await supabase.auth.signOut();
+                      await signOut();
                     } catch (e) {
                       console.error("登出失敗", e);
                     } finally {

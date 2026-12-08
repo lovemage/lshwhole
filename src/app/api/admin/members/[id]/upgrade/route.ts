@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { denyNonAdmin } from "@/lib/auth";
 
 // 管理端：批准或拒絕會員的批發升級申請
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { id } = await params;
     const body = await request.json().catch(() => ({} as Record<string, unknown>));
     const action = typeof body?.action === "string" ? body.action : "";

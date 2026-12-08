@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function GET(
   request: NextRequest,
@@ -7,7 +8,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { data, error } = await admin
       .from("tags")
@@ -33,9 +34,12 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const { id } = await params;
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { name, sort, description, category } = body;
 
@@ -69,9 +73,12 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const { id } = await params;
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { error } = await admin
       .from("tags")

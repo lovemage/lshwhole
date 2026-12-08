@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 /**
  * GET /api/hot-products
@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase";
  */
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 查詢標記為熱銷的商品，並關聯取得圖片
     const { data: hotProducts, error: productsError } = await admin

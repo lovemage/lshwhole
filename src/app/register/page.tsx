@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { postAuth } from "@/lib/authClient";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -44,40 +44,19 @@ export default function RegisterPage() {
     }
 
     try {
-      // Sign up with Supabase Auth
-      const { data: authData, error: signUpError } = await supabase.auth.signUp({
+      const message = await postAuth("register", {
         email: formData.email,
         password: formData.password,
+        displayName: formData.displayName,
+        phone: formData.phone,
+        deliveryAddress: formData.deliveryAddress,
+        termsAccepted: formData.termsAccepted,
       });
-
-      if (signUpError) {
-        setError(signUpError.message);
+      if (message) {
+        setError(message);
         return;
       }
-
-      if (authData.user) {
-        // Create profile record via API (uses service role)
-        const profileRes = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userId: authData.user.id,
-            email: formData.email,
-            displayName: formData.displayName,
-            phone: formData.phone,
-            deliveryAddress: formData.deliveryAddress,
-          }),
-        });
-
-        if (!profileRes.ok) {
-          const profileData = await profileRes.json();
-          setError("建立個人資料失敗：" + (profileData.error || "未知錯誤"));
-          return;
-        }
-
-        // Redirect to login
-        router.push("/login?registered=true");
-      }
+      router.push("/login?registered=true");
     } catch (err) {
       setError("註冊失敗，請稍後重試");
     } finally {

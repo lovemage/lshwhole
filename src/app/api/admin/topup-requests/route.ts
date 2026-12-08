@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") || "PENDING";
 
@@ -16,7 +20,7 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.error("Supabase error in GET topup-requests:", error);
+      console.error("DB error in GET topup-requests:", error);
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
@@ -60,8 +64,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { id, action, note } = body; // action: 'APPROVE', 'REJECT'
 

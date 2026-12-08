@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
-import { createClient } from "@supabase/supabase-js";
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
 
 /**
  * POST /api/member/upgrade
@@ -11,20 +11,8 @@ import { createClient } from "@supabase/supabase-js";
  */
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("Authorization") || request.headers.get("authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!authHeader?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
-      return NextResponse.json({ error: "未登入或憑證無效" }, { status: 401 });
-    }
-
-    const client = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
-    const { data: { user }, error: userError } = await client.auth.getUser();
-    if (userError || !user) {
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json({ error: "未登入" }, { status: 401 });
     }
 
@@ -35,7 +23,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "無效的升級目標" }, { status: 400 });
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 1. 取得會員資料
     const { data: profile, error: profileError } = await admin

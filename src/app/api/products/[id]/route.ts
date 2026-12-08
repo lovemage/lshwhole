@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
-import { createClient } from "@supabase/supabase-js";
+import { db } from "@/lib/db";
+import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
 
  const ensureHttps = (url: string) => (url ? url.replace(/^http:/, "https:") : url);
 const isMissingVariantNameColumnError = (error: { code?: string; message?: string } | null | undefined) =>
@@ -11,33 +11,15 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 解析目前會員 tier，用來決定是否顯示批發價
     let userTier: "retail" | "wholesale" | "vip" | null = null;
     let allowedL1: number[] | null = null;
-    const authHeader =
-      request.headers.get("Authorization") || request.headers.get("authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const user = await getCurrentUser();
 
-    if (authHeader?.startsWith("Bearer ") && supabaseUrl && supabaseAnonKey) {
+    if (user) {
       try {
-        const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
-          global: {
-            headers: {
-              Authorization: authHeader,
-            },
-          },
-        });
-
-        const {
-          data: { user },
-        } = await supabaseUser.auth.getUser();
-
-        if (!user) {
-          return NextResponse.json({ error: "未登入" }, { status: 401 });
-        }
 
         const { data: profile, error: profileErr } = await admin
           .from("profiles")
@@ -211,8 +193,11 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { id } = await params;
     const productId = Number(id);
 
@@ -389,8 +374,11 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { id } = await params;
 
     const { error } = await admin

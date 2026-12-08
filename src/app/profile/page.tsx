@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser } from "@/lib/authClient";
 
 interface Profile {
   user_id: string;
@@ -38,18 +38,14 @@ export default function ProfilePage() {
   const loadProfile = async () => {
     try {
       setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
+      const user = await getSessionUser();
       
-      if (!session) {
+      if (!user) {
         router.push("/login");
         return;
       }
 
-      const response = await fetch("/api/profile", {
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
+      const response = await fetch("/api/profile");
 
       if (!response.ok) {
         throw new Error("載入個人資料失敗");
@@ -81,9 +77,9 @@ export default function ProfilePage() {
       setError(null);
       setSuccess(null);
 
-      const { data: { session } } = await supabase.auth.getSession();
+      const user = await getSessionUser();
       
-      if (!session) {
+      if (!user) {
         router.push("/login");
         return;
       }
@@ -92,7 +88,6 @@ export default function ProfilePage() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify(formData),
       });

@@ -1,5 +1,5 @@
 import { Resend } from 'resend';
-import { supabaseAdmin } from './supabase';
+import { db } from "@/lib/db";
 import { EmailTemplatePayload } from '../types/email';
 
 // Lazy initialization to avoid build-time errors
@@ -12,7 +12,6 @@ function getResendClient() {
       console.error('RESEND_API_KEY is missing in environment variables');
       throw new Error('RESEND_API_KEY environment variable is not set');
     }
-    console.log('Initializing Resend with API Key:', apiKey.slice(0, 5) + '...');
     resendInstance = new Resend(apiKey);
   }
   return resendInstance;
@@ -24,7 +23,7 @@ export async function sendEmail(
   data: Record<string, unknown>
 ): Promise<{ success: boolean; error?: unknown; data?: unknown }> {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 1. Fetch template
     console.log(`Fetching email template: ${templateKey}`);

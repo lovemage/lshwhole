@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 // GET - 獲取所有規格範本
 export async function GET() {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { data, error } = await admin
       .from("spec_templates")
       .select("*")
@@ -23,8 +27,11 @@ export async function GET() {
 
 // POST - 創建新規格範本
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { name, specs } = body;
 
@@ -51,8 +58,11 @@ export async function POST(request: NextRequest) {
 
 // PUT - 更新規格範本
 export async function PUT(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { id, name, specs } = body;
 
@@ -80,8 +90,11 @@ export async function PUT(request: NextRequest) {
 
 // DELETE - 刪除規格範本
 export async function DELETE(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 

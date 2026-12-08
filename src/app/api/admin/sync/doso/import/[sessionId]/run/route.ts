@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/adminAuth";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import {
   getSessionById,
   listPendingItems,
@@ -182,7 +182,7 @@ export async function POST(
       } satisfies DosoImportRunApiResponse);
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
     const codes = Array.from(new Set(pendingItems.map((item) => item.product_code).filter(Boolean)));
     const { data: existingRows, error: existingError } =
       codes.length > 0

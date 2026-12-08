@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
 
 export default function BannerManager() {
   const [bannerTab, setBannerTab] = useState<"index" | "products">("index");
@@ -140,12 +139,9 @@ export default function BannerManager() {
     formData.append("file", processedFile);
     setBannerLoading(true);
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
 
       const res = await fetch("/api/upload", {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: formData,
       });
 

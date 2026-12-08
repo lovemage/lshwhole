@@ -1,55 +1,31 @@
-import { supabaseAdmin } from "@/lib/supabase";
 import { NextRequest, NextResponse } from "next/server";
+import { createUser, isValidEmail, isValidPassword, normalizeEmail } from "@/lib/auth";
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 500) : "");
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, email, displayName, phone, deliveryAddress } = body;
+    const body = await request.json().catch(() => ({}));
+    const email = normalizeEmail(body?.email);
 
-    if (!userId) {
-      return NextResponse.json(
-        { error: "Missing userId" },
-        { status: 400 }
-      );
+    if (!isValidEmail(email)) return NextResponse.json({ error: "Email 格式不正確" }, { status: 400 });
+    if (!isValidPassword(body?.password)) return NextResponse.json({ error: "密碼至少 8 碼" }, { status: 400 });
+    if (body?.termsAccepted !== true) {
+      return NextResponse.json({ error: "請同意服務條款和隱私政策" }, { status: 400 });
     }
 
-    const admin = supabaseAdmin();
-
-    // Create or update profile
-    const { error } = await admin.from("profiles").upsert(
-      [
-        {
-          user_id: userId,
-          email: email || "",
-          display_name: displayName || "",
-          phone: phone || "",
-          delivery_address: deliveryAddress || "",
-          // 新註冊會員預設為 guest
-          tier: "guest",
-          account_status: "ACTIVE",
-          login_enabled: true, // 預設開啟登入權限
-          terms_accepted_at: new Date().toISOString(),
-        },
-      ],
-      { onConflict: "user_id" }
-    );
-
-    if (error) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: "Profile created successfully" },
-      { status: 201 }
-    );
-  } catch (error) {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    const result = await createUser({
+      email,
+      password: body.password,
+      displayName: text(body.displayName),
+      phone: text(body.phone),
+      deliveryAddress: text(body.deliveryAddress),
+      termsAccepted: true,
+    });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ success: true }, { status: 201 });
+  } catch (err) {
+    console.error("POST /api/auth/register error:", err);
+    return NextResponse.json({ error: "註冊失敗，請稍後重試" }, { status: 500 });
   }
 }
-

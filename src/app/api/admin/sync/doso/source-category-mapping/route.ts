@@ -9,7 +9,7 @@ import type {
   DosoSourceCategoryMappingApiResponse,
   DosoSourceCategoryMappingConfig,
 } from "@/lib/doso/types";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -31,7 +31,7 @@ const collectCategoryIds = (mapping: DosoSourceCategoryMappingConfig) => {
 
 const validateCategoryIdsExist = async (ids: number[]) => {
   if (ids.length === 0) return true;
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("categories")
     .select("id")
@@ -47,7 +47,7 @@ const validateCategoryIdsExist = async (ids: number[]) => {
 };
 
 const validateMappingHierarchy = async (mapping: DosoSourceCategoryMappingConfig) => {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("category_relations")
     .select("parent_category_id,child_category_id")

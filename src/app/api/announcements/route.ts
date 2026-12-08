@@ -1,22 +1,12 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-
-const getSupabase = () => {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
-    throw new Error("Missing Supabase environment variables");
-  }
-
-  return createClient(supabaseUrl, supabaseServiceKey);
-};
+import { denyNonAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
 
 // GET: 獲取所有活躍的公告
 export async function GET(request: NextRequest) {
   try {
-    const supabase = getSupabase();
-    const { data, error } = await supabase
+    const admin = db();
+    const { data, error } = await admin
       .from("announcements")
       .select("*")
       .eq("is_active", true)
@@ -38,8 +28,11 @@ export async function GET(request: NextRequest) {
 
 // POST: 建立新公告（需要管理員權限）
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const supabase = getSupabase();
+    const admin = db();
     const body = await request.json();
     const { title, content } = body;
 
@@ -50,7 +43,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await admin
       .from("announcements")
       .insert([
         {

@@ -1,24 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { denyNonAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
 
 // 檢查會員資格的排程任務
 // 規則：Retail/Wholesale 會員若 45 日內消費未滿 300 元，則關閉登入權限
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     
     // 驗證權限：檢查 CRON_SECRET 或 Admin Token
     const authHeader = request.headers.get("Authorization");
     const cronSecret = process.env.CRON_SECRET;
     const isCron = cronSecret && authHeader === `Bearer ${cronSecret}`;
     
-    // 若非 Cron，則檢查是否為管理員
+    // 若非 Cron，則必須是已登入的管理員
     if (!isCron) {
-      // 這裡簡化：若無 CRON_SECRET 且無 Auth，則拒絕（除非在開發環境可放寬）
-      // 為了測試方便，若是在開發環境且無設定 CRON_SECRET，暫時允許
-      if (process.env.NODE_ENV === 'production' && !authHeader) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+      const denied = await denyNonAdmin();
+      if (denied) return denied;
     }
 
     // 1. 找出所有需要檢查的會員 (Retail/Wholesale 且目前開啟登入)

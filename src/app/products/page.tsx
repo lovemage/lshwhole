@@ -4,7 +4,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import BannerCarousel from "@/components/BannerCarousel";
-import { supabase } from "@/lib/supabase";
 import { useMemberPermissions } from "@/lib/memberPermissions";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -71,19 +70,6 @@ function ProductsPageInner() {
 
     return allowed;
   }, [permissions?.permissions.allowed_l1_category_ids, relations]);
-
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        setAccessToken(session?.access_token ?? null);
-      } catch (e) {
-        console.error("取得登入狀態失敗（商品列表）", e);
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -188,11 +174,7 @@ function ProductsPageInner() {
     if (opts?.tagIds && opts.tagIds.length > 0) params.set("tag_ids", opts.tagIds.join(","));
     setLoading(true);
     try {
-      const res = await fetch(`/api/retail/products?${params.toString()}` , {
-        headers: accessToken
-          ? { Authorization: `Bearer ${accessToken}` }
-          : undefined,
-      });
+      const res = await fetch(`/api/retail/products?${params.toString()}`);
       if (res.ok) {
         const j = await res.json();
         setProducts(j.data || []);
@@ -377,7 +359,7 @@ function ProductsPageInner() {
       page: currentPage,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedL1Id, selectedL2Id, selectedL3Id, selectedTagIds, permissionsLoading, permissions, debouncedSearchTerm, currentPage, accessToken]);
+  }, [selectedL1Id, selectedL2Id, selectedL3Id, selectedTagIds, permissionsLoading, permissions, debouncedSearchTerm, currentPage]);
 
   const sortedProducts = useMemo(() => {
     const arr = [...products];

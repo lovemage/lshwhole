@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { DOSO_TARGET_OPTIONS } from "@/lib/doso/targets";
 import type {
   DosoCategoryMappingEntry,
@@ -68,7 +68,7 @@ const emptyMapping = (): DosoSourceCategoryMappingConfig => ({
 });
 
 export const getDosoSourceCategoryCache = async (): Promise<DosoSourceCategoryCache> => {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("system_settings")
     .select("value")
@@ -100,7 +100,7 @@ export const saveDosoSourceCategoryCache = async (directories: Record<string, Do
     directories: normalized,
   };
 
-  const admin = supabaseAdmin();
+  const admin = db();
   const { error } = await admin.from("system_settings").upsert(
     {
       key: CATEGORY_CACHE_KEY,
@@ -118,7 +118,7 @@ export const saveDosoSourceCategoryCache = async (directories: Record<string, Do
 };
 
 export const getDosoSourceCategoryMapping = async (): Promise<DosoSourceCategoryMappingConfig> => {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("system_settings")
     .select("value")
@@ -185,7 +185,7 @@ export const saveDosoSourceCategoryMapping = async (input: DosoSourceCategoryMap
     updated_at: new Date().toISOString(),
   };
 
-  const admin = supabaseAdmin();
+  const admin = db();
   const { error } = await admin.from("system_settings").upsert(
     {
       key: CATEGORY_MAPPING_KEY,
@@ -272,7 +272,7 @@ const ensureCategoryBySlug = async (input: {
   name: string;
   level: number;
 }) => {
-  const admin = supabaseAdmin();
+  const admin = db();
   const slug = input.slug.toUpperCase();
   const { data: existing, error: queryError } = await admin
     .from("categories")
@@ -314,7 +314,7 @@ const ensureCategoryBySlug = async (input: {
 };
 
 const ensureCategoryRelation = async (parentId: number, childId: number) => {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("category_relations")
     .select("parent_category_id")

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
 import dynamic from "next/dynamic";
 import "react-quill-new/dist/quill.snow.css";
 
@@ -178,12 +177,9 @@ export default function BlogManager() {
           const fd = new FormData();
           fd.append("file", file);
 
-          const { data: sessionData } = await supabase.auth.getSession();
-          const token = sessionData.session?.access_token;
 
           const res = await fetch("/api/upload", {
             method: "POST",
-            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
             body: fd
           });
 

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
 
  const ensureHttps = (url: string) => (url ? url.replace(/^http:/, "https:") : url);
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
+    const isAdmin = Boolean((await getCurrentUser())?.isAdmin);
     const { searchParams } = new URL(request.url);
     const limit = searchParams.get("limit") || "100";
     const offset = searchParams.get("offset") || "0";
@@ -18,6 +20,8 @@ export async function GET(request: NextRequest) {
       .select("id, sku, title_zh, title_original, desc_zh, desc_original, retail_price_twd, wholesale_price_twd, cost_twd, status, created_at, product_images(url, sort), product_tag_map(tag_id, tags(id, name, slug, category, sort)), product_category_map(category_id)", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(Number(offset), Number(offset) + Number(limit) - 1);
+
+    if (!isAdmin) query = query.eq("status", "published");
 
     if (search) {
       query = query.or(`sku.ilike.%${search}%,title_zh.ilike.%${search}%,title_original.ilike.%${search}%`);
@@ -88,6 +92,7 @@ export async function GET(request: NextRequest) {
 
       return {
         ...p,
+        cost_twd: isAdmin ? p.cost_twd : undefined, // 成本僅供後台使用
         cover_image_url: coverImage,
         tags: tags,
         category_ids: Array.from(
@@ -115,8 +120,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     
     // Extract images from body if present

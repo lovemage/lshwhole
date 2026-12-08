@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { v2 as cloudinary } from "cloudinary";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const activeOnly = url.searchParams.get("active") === "true";
   const limit = Number(url.searchParams.get("limit") || "0");
 
-  const admin = supabaseAdmin();
+  const admin = db();
   let q = admin.from("index_banners").select("*").order("sort", { ascending: true }).order("updated_at", { ascending: false });
   if (activeOnly) q = q.eq("active", true);
   if (limit > 0) q = q.limit(limit);
@@ -18,12 +19,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   const body = await req.json().catch(() => ({}));
   const { image_url, title, description, link_url, sort = 0, active = true } = body || {};
   if (!image_url || typeof image_url !== "string") {
     return NextResponse.json({ error: "image_url 必填" }, { status: 400 });
   }
-  const admin = supabaseAdmin();
+  const admin = db();
 
   // 限制最多 5 張
   const { count, error: cntErr } = await admin.from("index_banners").select("id", { count: "exact", head: true });
@@ -38,6 +42,9 @@ export async function POST(req: NextRequest) {
 
 
 export async function PUT(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   const url = new URL(req.url);
   const idRaw = url.searchParams.get("id");
   if (!idRaw) return NextResponse.json({ error: "缺少 id" }, { status: 400 });
@@ -47,18 +54,21 @@ export async function PUT(req: NextRequest) {
   const patch: Record<string, any> = {};
   for (const k of allowed) if (k in body) patch[k] = (body as any)[k];
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: "No valid fields" }, { status: 400 });
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin.from("index_banners").update(patch).eq("id", id).select("*").single();
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({ data });
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   const url = new URL(req.url);
   const idRaw = url.searchParams.get("id");
   if (!idRaw) return NextResponse.json({ error: "缺少 id" }, { status: 400 });
   const id = Number(idRaw);
-  const admin = supabaseAdmin();
+  const admin = db();
 
   // Get banner info first to delete image
   const { data: banner } = await admin.from("index_banners").select("image_url").eq("id", id).single();

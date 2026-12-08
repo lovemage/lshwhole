@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const { id } = await params; // order_id
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { items, reason } = body;
     // items: [{ item_id: number, refund_qty: number }]

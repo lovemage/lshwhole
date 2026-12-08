@@ -1,16 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-
-const getSupabase = () => {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
-    throw new Error("Missing Supabase environment variables");
-  }
-
-  return createClient(supabaseUrl, supabaseServiceKey);
-};
+import { denyNonAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
 
 // GET: 獲取單個公告
 export async function GET(
@@ -18,9 +8,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = getSupabase();
+    const admin = db();
     const { id } = await params;
-    const { data, error } = await supabase
+    const { data, error } = await admin
       .from("announcements")
       .select("*")
       .eq("id", id)
@@ -45,13 +35,16 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const supabase = getSupabase();
+    const admin = db();
     const { id } = await params;
     const body = await request.json();
     const { title, content, is_active } = body;
 
-    const { data, error } = await supabase
+    const { data, error } = await admin
       .from("announcements")
       .update({
         title,
@@ -81,10 +74,13 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const supabase = getSupabase();
+    const admin = db();
     const { id } = await params;
-    const { error } = await supabase
+    const { error } = await admin
       .from("announcements")
       .delete()
       .eq("id", id);

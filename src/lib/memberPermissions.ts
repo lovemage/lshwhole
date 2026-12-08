@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "./supabase";
+import { getSessionUser } from "@/lib/authClient";
 
 export interface MemberPermissions {
   tier: string;
@@ -51,20 +51,16 @@ export function useMemberPermissions(): UseMemberPermissionsResult {
 
     const run = async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const user = await getSessionUser();
 
-        if (!session) {
+        if (!user) {
           if (!cancelled) {
             setState({ loading: false, error: null, data: null });
           }
           return;
         }
 
-        const res = await fetch("/api/member/permissions", {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
+        const res = await fetch("/api/member/permissions");
 
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));

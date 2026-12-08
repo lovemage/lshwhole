@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 interface TemplateSpec {
   name: string;
@@ -46,7 +47,7 @@ const isMissingVariantOptionsColumnError = (error: { code?: string; message?: st
   error?.code === "PGRST204" && (error?.message || "").includes("'options' column");
 
 const insertVariantsWithFallback = async (
-  admin: ReturnType<typeof supabaseAdmin>,
+  admin: ReturnType<typeof db>,
   variantRowsBase: Array<{
     product_id: number;
     variantLabel: string;
@@ -116,8 +117,11 @@ const insertVariantsWithFallback = async (
 };
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { action, ids, status, category_ids, tag_id, spec_template_id } = body || {};
 

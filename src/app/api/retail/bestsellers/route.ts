@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
  const ensureHttps = (url: string) => (url ? url.replace(/^http:/, "https:") : url);
 
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     const limitParam = searchParams.get("limit");
     const limit = Math.min(Math.max(parseInt(limitParam || "12", 10) || 12, 1), 48);
 
-    const admin = supabaseAdmin();
+    const admin = db();
 
     // 1) 優先取近 30 天熱銷
     const { data: data0, error } = await admin

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser, signOut } from "@/lib/authClient";
 import { useMemberPermissions } from "@/lib/memberPermissions";
 
 interface OrderItem {
@@ -107,9 +107,7 @@ export default function MemberPage() {
     (async () => {
       try {
         setLoading(true);
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+        const user = await getSessionUser();
 
         if (!user) {
           setProfile(null);
@@ -127,28 +125,14 @@ export default function MemberPage() {
           })
           .catch(() => null);
 
-        const [profileRes, walletRes, settingsData] = await Promise.all([
-          supabase
-            .from("profiles")
-            .select(
-              "email, display_name, phone, delivery_address, tier, wholesale_upgrade_requested_at, wholesale_upgrade_status"
-            )
-            .eq("user_id", user.id)
-            .single(),
-          supabase
-            .from("wallets")
-            .select("balance_twd")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-          upgradeSettingsPromise,
-        ]);
+        const [profileRes, settingsData] = await Promise.all([fetch("/api/profile"), upgradeSettingsPromise]);
+        const p = profileRes.ok ? await profileRes.json() : null;
 
-        if (profileRes.error) {
-          console.error("載入會員資料失敗", profileRes.error);
+        if (!p) {
+          console.error("載入會員資料失敗", profileRes.status);
           setError("載入會員資料失敗");
           setProfile(null);
         } else {
-          const p = profileRes.data as any;
           setProfile({
             email: p.email ?? null,
             display_name: p.display_name ?? null,
@@ -168,14 +152,7 @@ export default function MemberPage() {
           setError(null);
         }
 
-        const walletError = (walletRes as any)?.error;
-        const walletData = (walletRes as any)?.data;
-
-        if (walletError && (walletError.message || walletError.code)) {
-          console.error("載入錢包餘額失敗", walletError);
-        }
-
-        setWallet({ balance_twd: walletData?.balance_twd ?? 0 });
+        setWallet({ balance_twd: p?.balance_twd ?? 0 });
 
         if (settingsData) {
           setUpgradeSettings({
@@ -208,15 +185,11 @@ export default function MemberPage() {
   const fetchOrders = async () => {
     try {
       setOrdersLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
+      const user = await getSessionUser();
       
-      if (!session) return;
+      if (!user) return;
 
-      const res = await fetch("/api/orders", {
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
+      const res = await fetch("/api/orders");
 
       if (!res.ok) {
         throw new Error("載入訂單失敗");
@@ -275,17 +248,14 @@ export default function MemberPage() {
 
     try {
       setOrdersLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      const user = await getSessionUser();
+      if (!user) {
         router.push("/login");
         return;
       }
 
       const res = await fetch(`/api/orders/${orderId}/pay-shipping`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
       });
 
       const data = await res.json();
@@ -312,8 +282,8 @@ export default function MemberPage() {
 
     try {
       setOrdersLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      const user = await getSessionUser();
+      if (!user) {
         router.push("/login");
         return;
       }
@@ -321,7 +291,6 @@ export default function MemberPage() {
       const res = await fetch(`/api/orders/${orderId}/pay-item-shipping`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ item_ids: itemIds }),
@@ -347,13 +316,12 @@ export default function MemberPage() {
 
   const updateShippingCode = async (orderId: number, itemId: number, code: string) => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
+      const user = await getSessionUser();
+      if (!user) return;
 
       const res = await fetch(`/api/orders/${orderId}/items/${itemId}/shipping-code`, {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ shipping_code: code }),
@@ -373,14 +341,13 @@ export default function MemberPage() {
     
     try {
       setTopUpSubmitting(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
+      const user = await getSessionUser();
+      if (!user) return;
 
       const res = await fetch("/api/member/topup-request", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({
           amount_twd: parseInt(topUpForm.amount),
@@ -412,11 +379,9 @@ export default function MemberPage() {
       setUpgradeSubmitting(true);
       setError(null);
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const user = await getSessionUser();
 
-      if (!session?.access_token) {
+      if (!user) {
         setError("請先登入");
         return;
       }
@@ -425,7 +390,6 @@ export default function MemberPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ target_tier: "retail" }),
       });
@@ -464,11 +428,9 @@ export default function MemberPage() {
       setUpgradeSubmitting(true);
       setError(null);
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const user = await getSessionUser();
 
-      if (!session?.access_token) {
+      if (!user) {
         setError("請先登入");
         return;
       }
@@ -477,7 +439,6 @@ export default function MemberPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ target_tier: "wholesale" }),
       });
@@ -506,7 +467,7 @@ export default function MemberPage() {
 
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut();
+      await signOut();
     } catch (e) {
       console.error("登出失敗", e);
     } finally {
@@ -522,14 +483,13 @@ export default function MemberPage() {
   const handleSaveProfile = async () => {
     try {
       setProfileSaving(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
+      const user = await getSessionUser();
+      if (!user) return;
 
       const res = await fetch("/api/profile", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify(editForm),
       });
@@ -1259,14 +1219,8 @@ export default function MemberPage() {
                                 const formData = new FormData();
                                 formData.append('file', file);
 
-                                const { data: sessionData } = await supabase.auth.getSession();
-                                
                                 const res = await fetch('/api/upload', {
                                   method: 'POST',
-                                  headers: (() => {
-                                    const token = sessionData.session?.access_token;
-                                    return token ? { Authorization: `Bearer ${token}` } : undefined;
-                                  })(),
                                   body: formData
                                 });
 

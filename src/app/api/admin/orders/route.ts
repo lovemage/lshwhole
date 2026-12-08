@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 interface OrderItemWithProduct {
   id: number;
@@ -28,8 +29,11 @@ interface OrderRow {
 
 // 管理端：訂單列表
 export async function GET(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
 
     const limit = Number(searchParams.get("limit") || "20");
@@ -68,7 +72,7 @@ export async function GET(request: NextRequest) {
     const { data: orders, error, count } = await query;
 
     if (error) {
-      console.error("Supabase query error:", error);
+      console.error("DB query error:", error);
       return NextResponse.json({ error: error.message, details: error }, { status: 400 });
     }
 

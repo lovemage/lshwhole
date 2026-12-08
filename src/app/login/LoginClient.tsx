@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { postAuth } from "@/lib/authClient";
 
 export default function LoginClient() {
   const router = useRouter();
@@ -22,54 +22,8 @@ export default function LoginClient() {
     setError("");
 
     try {
-      if (!isSupabaseConfigured()) {
-        setError("系統登入設定異常，請聯絡管理員");
-        return;
-      }
-
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (signInError) {
-        setError(signInError.message);
-        return;
-      }
-
-      if (!data.user) {
-        setError("登入失敗，請稍後重試");
-        return;
-      }
-
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-
-      if (!token) {
-        setError("登入狀態異常，請重新登入");
-        return;
-      }
-
-      const checkRes = await fetch("/api/auth/check-login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!checkRes.ok) {
-        let message = "登入失敗，請稍後重試";
-        try {
-          const body = await checkRes.json();
-          if (body?.message) {
-            message = body.message;
-          }
-        } catch {
-          // ignore
-        }
-
-        await supabase.auth.signOut();
+      const message = await postAuth("login", { email, password, remember: rememberMe });
+      if (message) {
         setError(message);
         return;
       }
@@ -77,9 +31,8 @@ export default function LoginClient() {
       const nextParam = searchParams.get("next");
       const nextPath = (() => {
         if (!nextParam) return "/";
-        if (nextParam.startsWith("/")) return nextParam;
-        try {
-          const nextUrl = new URL(nextParam);
+                try {
+          const nextUrl = new URL(nextParam, window.location.origin);
           if (nextUrl.origin === window.location.origin) {
             return `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
           }

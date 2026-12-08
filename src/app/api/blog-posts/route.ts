@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get("limit") || "10") || 10;
     const offset = parseInt(searchParams.get("offset") || "0") || 0;
-    const status = searchParams.get("status"); // 'published', 'draft', 'archived', or null for all (admin)
+    const isAdmin = Boolean((await getCurrentUser())?.isAdmin);
+    const status = isAdmin ? searchParams.get("status") : "published"; // 'published', 'draft', 'archived', or null for all (admin)
     const slug = searchParams.get("slug");
     
     // If slug provided, return single item
@@ -19,6 +21,9 @@ export async function GET(request: NextRequest) {
             .single();
             
         if (error) return NextResponse.json({ error: error.message }, { status: 404 });
+        if (!isAdmin && data.status !== "published") {
+            return NextResponse.json({ error: "找不到文章" }, { status: 404 });
+        }
         
         // Format tags
         const formatted = {
@@ -63,8 +68,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await request.json();
     const { tags, ...postData } = body;
     

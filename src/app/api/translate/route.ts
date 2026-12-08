@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { denyNonAdmin } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const { text, targetLang = "zh-TW" } = await request.json();
 

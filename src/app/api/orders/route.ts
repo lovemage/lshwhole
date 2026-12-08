@@ -1,26 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
-import { createClient } from "@supabase/supabase-js";
+import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { getCurrentUser } from "@/lib/auth";
 
 // 會員端：查詢訂單列表
 export async function GET(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
-    const authHeader = request.headers.get("Authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!authHeader?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
-      return NextResponse.json({ error: "未登入或憑證無效" }, { status: 401 });
-    }
-
-    const client = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
-    const { data: { user }, error: userError } = await client.auth.getUser();
-    if (userError || !user) {
+    const admin = db();
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json({ error: "未登入" }, { status: 401 });
     }
 
@@ -113,30 +101,9 @@ export async function GET(request: NextRequest) {
 // 會員端：創建訂單（從錢包扣款）
 export async function POST(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
-    const authHeader =
-      request.headers.get("Authorization") || request.headers.get("authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!authHeader?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
-      return NextResponse.json({ error: "未登入或憑證無效" }, { status: 401 });
-    }
-
-    const client = createClient(supabaseUrl, supabaseAnonKey, {
-      global: {
-        headers: {
-          Authorization: authHeader,
-        },
-      },
-    });
-
-    const {
-      data: { user },
-      error: userError,
-    } = await client.auth.getUser();
-
-    if (userError || !user) {
+    const admin = db();
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json({ error: "未登入" }, { status: 401 });
     }
 

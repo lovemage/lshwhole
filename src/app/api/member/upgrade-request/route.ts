@@ -1,34 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
 
 // 前台：零售會員提出升級為批發會員的申請
 export async function POST(request: NextRequest) {
   try {
-    const admin = supabaseAdmin();
-    const authHeader =
-      request.headers.get("Authorization") || request.headers.get("authorization");
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!authHeader?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
-      return NextResponse.json({ error: "未登入或憑證無效" }, { status: 401 });
-    }
-
-    const client = createClient(supabaseUrl, supabaseAnonKey, {
-      global: {
-        headers: {
-          Authorization: authHeader,
-        },
-      },
-    });
-
-    const {
-      data: { user },
-      error: userError,
-    } = await client.auth.getUser();
-
-    if (userError || !user) {
+    const admin = db();
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json({ error: "未登入或憑證無效" }, { status: 401 });
     }
 

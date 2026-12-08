@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import BannerCarousel from "@/components/BannerCarousel";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser } from "@/lib/authClient";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import CountdownTimer from "@/components/CountdownTimer";
@@ -141,15 +141,11 @@ export default function HomePage() {
   useEffect(() => {
     (async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user ?? null;
+        const user = await getSessionUser();
         if (user) {
           // Fetch Profile for Tier
-          const { data: profileData } = await supabase
-            .from("profiles")
-            .select("tier")
-            .eq("user_id", user.id)
-            .single();
+          const profileRes = await fetch("/api/profile");
+          const profileData = profileRes.ok ? await profileRes.json() : null;
 
           if (profileData) {
             setUserTier(profileData.tier || "guest");

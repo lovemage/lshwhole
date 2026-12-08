@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import type {
   DosoImportProduct,
   DosoImportSessionProgress,
@@ -51,7 +51,7 @@ export async function createImportSession(input: {
   totalCount?: number;
   status?: DosoImportSessionStatus;
 }) {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("doso_import_sessions")
     .insert({
@@ -72,7 +72,7 @@ export async function createImportSession(input: {
 
 export async function bulkInsertImportItems(sessionId: number, products: DosoImportProduct[]) {
   if (products.length === 0) return;
-  const admin = supabaseAdmin();
+  const admin = db();
   const rows = products.map((p) => ({
     session_id: sessionId,
     product_code: p.productCode,
@@ -89,7 +89,7 @@ export async function bulkInsertImportItems(sessionId: number, products: DosoImp
 }
 
 export async function getSessionById(sessionId: number, adminUserId?: string | null) {
-  const admin = supabaseAdmin();
+  const admin = db();
   let query = admin
     .from("doso_import_sessions")
     .select(SESSION_SELECT)
@@ -108,7 +108,7 @@ export async function getSessionById(sessionId: number, adminUserId?: string | n
 }
 
 export async function getLatestOpenSession(adminUserId?: string | null) {
-  const admin = supabaseAdmin();
+  const admin = db();
   let query = admin
     .from("doso_import_sessions")
     .select(SESSION_SELECT)
@@ -129,7 +129,7 @@ export async function getLatestOpenSession(adminUserId?: string | null) {
 }
 
 export async function listRecentSessions(adminUserId?: string | null, limit = 3) {
-  const admin = supabaseAdmin();
+  const admin = db();
   let query = admin
     .from("doso_import_sessions")
     .select(SESSION_SELECT)
@@ -149,7 +149,7 @@ export async function listRecentSessions(adminUserId?: string | null, limit = 3)
 }
 
 export async function deleteSessionById(sessionId: number, adminUserId?: string | null) {
-  const admin = supabaseAdmin();
+  const admin = db();
   let query = admin.from("doso_import_sessions").delete().eq("id", sessionId);
   if (adminUserId) {
     query = query.eq("admin_user_id", adminUserId);
@@ -162,7 +162,7 @@ export async function deleteSessionById(sessionId: number, adminUserId?: string 
 }
 
 export async function listPendingItems(sessionId: number, limit = 20) {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin.rpc("claim_doso_import_pending_items", {
     p_session_id: sessionId,
     p_limit: limit,
@@ -212,7 +212,7 @@ async function markItemOutcome(input: {
   status: "imported" | "skipped_existing" | "failed";
   reason: string | null;
 }) {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("doso_import_items")
     .update({
@@ -236,7 +236,7 @@ async function markItemOutcome(input: {
 }
 
 export async function updateSessionCounters(sessionId: number) {
-  const admin = supabaseAdmin();
+  const admin = db();
 
   const { data, error } = await admin.rpc("recompute_doso_import_session_counters", {
     p_session_id: sessionId,
@@ -256,7 +256,7 @@ export async function markSessionStatus(input: {
   status: DosoImportSessionStatus;
   errorMessage?: string | null;
 }) {
-  const admin = supabaseAdmin();
+  const admin = db();
   const { data, error } = await admin
     .from("doso_import_sessions")
     .update({

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 // 前台使用：提供零售會員在 /member 升級區塊顯示的設定
 export async function GET(req: NextRequest) {
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { data, error } = await admin
       .from("settings_business_info")
       .select("bank_account_text, wholesale_upgrade_rules, wholesale_agent_fee_twd, line_link")

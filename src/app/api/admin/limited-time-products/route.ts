@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 /**
  * GET /api/admin/limited-time-products
  * Fetch all products marked as limited time
  */
 export async function GET(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { data: products, error } = await admin
       .from("products")
@@ -64,6 +68,9 @@ export async function GET(request: NextRequest) {
  * Body: { product_ids: number[], end_time: string (ISO) }
  */
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const body = await request.json();
     const { product_ids, end_time } = body;
@@ -76,7 +83,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "End time required" }, { status: 400 });
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { error } = await admin
       .from("products")
@@ -104,6 +111,9 @@ export async function POST(request: NextRequest) {
  * Body: { product_ids: number[] }
  */
 export async function DELETE(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
     const body = await request.json();
     const { product_ids } = body;
@@ -112,7 +122,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Product IDs required" }, { status: 400 });
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { error } = await admin
       .from("products")

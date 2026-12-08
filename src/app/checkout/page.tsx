@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser } from "@/lib/authClient";
 import { useMemberPermissions } from "@/lib/memberPermissions";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -64,32 +64,16 @@ export default function CheckoutPage() {
 
     (async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user ?? null;
+        const user = await getSessionUser();
         if (user) {
           setCurrentUser({ email: user.email ?? null });
 
-          // 載入錢包餘額
-          const { data: walletData, error: walletError } = await supabase
-            .from("wallets")
-            .select("balance_twd")
-            .eq("user_id", user.id)
-            .maybeSingle();
-          if (!walletError && walletData) {
-            setWalletBalance(walletData.balance_twd ?? 0);
-          } else {
-            setWalletBalance(0);
-          }
-
-          // 載入會員資料（收件資訊）
-          const profileResponse = await fetch("/api/profile", {
-            headers: {
-              Authorization: `Bearer ${session!.access_token}`,
-            },
-          });
+          // 載入會員資料（錢包餘額、收件資訊）
+          const profileResponse = await fetch("/api/profile");
 
           if (profileResponse.ok) {
             const profileData = await profileResponse.json();
+            setWalletBalance(profileData.balance_twd ?? 0);
             // 自動填入會員的收件資訊
             setFormData((prev) => ({
               ...prev,
@@ -158,8 +142,8 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      const user = await getSessionUser();
+      if (!user) {
         setError("請先登入");
         return;
       }
@@ -185,7 +169,6 @@ export default function CheckoutPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({
           items,

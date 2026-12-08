@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 const SETTING_KEY = 'display_settings';
 const DEFAULT_SETTINGS = { popular: [], korea: [], japan: [], thailand: [] };
 
 async function getSettingsFromDB() {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { data, error } = await admin
         .from('system_settings')
         .select('value')
@@ -21,7 +22,7 @@ async function getSettingsFromDB() {
 }
 
 async function saveSettingsToDB(settings: any) {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { error } = await admin
         .from('system_settings')
         .upsert({
@@ -43,6 +44,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
     try {
         const body = await request.json();
         const currentSettings = await getSettingsFromDB();

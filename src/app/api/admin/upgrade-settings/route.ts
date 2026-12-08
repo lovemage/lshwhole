@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 // 管理端：批發升級申請資格設定（文字規則 / 銀行帳號 / 代理費）
 export async function GET(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { data, error } = await admin
       .from("settings_business_info")
       .select("bank_account_text, wholesale_upgrade_rules, wholesale_agent_fee_twd, line_link")
@@ -35,8 +39,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
 
     const rules_text = typeof body.rules_text === "string" ? body.rules_text : null;

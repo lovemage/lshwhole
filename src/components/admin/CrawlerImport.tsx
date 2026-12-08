@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import Script from "next/script";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser } from "@/lib/authClient";
 import { mapRawCrawlerImportItem } from "@/lib/doso/importMapping";
 import {
   DEFAULT_DOSO_TARGETS,
@@ -223,10 +223,8 @@ export default function CrawlerImport() {
   useEffect(() => {
     const restoreImportSession = async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        const userId = session?.user?.id || "anon";
+        const user = await getSessionUser();
+        const userId = user?.id || "anon";
         const storageKey = `dosoImport:${userId}`;
         setImportStorageKey(storageKey);
 
@@ -240,7 +238,7 @@ export default function CrawlerImport() {
         }
 
         const rawId = localStorage.getItem(`${storageKey}:sessionId`);
-        if (!rawId || !session?.access_token) {
+        if (!rawId || !user) {
           await fetchImportSessions(false);
           return;
         }
@@ -251,9 +249,7 @@ export default function CrawlerImport() {
           return;
         }
 
-        const res = await fetch(`/api/admin/sync/doso/import/${sessionId}/progress`, {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
+        const res = await fetch(`/api/admin/sync/doso/import/${sessionId}/progress`);
         const data = (await res.json().catch(() => null)) as DosoImportProgressApiResponse | null;
         if (res.ok && data && data.ok) {
           setImportSession(data.session);
@@ -270,13 +266,11 @@ export default function CrawlerImport() {
   useEffect(() => {
     const fetchSavedCredentials = async () => {
       try {
-        const accessToken = await getAdminAccessToken();
-        if (!accessToken) return;
+        const adminUserId = await getAdminUserId();
+        if (!adminUserId) return;
         const responses = await Promise.all(
           DOSO_SOURCE_OPTIONS.map(async (sourceOption) => {
-            const res = await fetch(`/api/admin/sync/doso/credentials?source=${sourceOption.source}`, {
-              headers: { Authorization: `Bearer ${accessToken}` },
-            });
+            const res = await fetch(`/api/admin/sync/doso/credentials?source=${sourceOption.source}`);
             const data = (await res.json().catch(() => null)) as DosoCredentialsApiResponse | null;
             return { source: sourceOption.source, res, data };
           })
@@ -296,9 +290,7 @@ export default function CrawlerImport() {
           return next;
         });
 
-        const mappingRes = await fetch("/api/admin/sync/doso/source-category-mapping", {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
+        const mappingRes = await fetch("/api/admin/sync/doso/source-category-mapping");
         const mappingData = (await mappingRes.json().catch(() => null)) as DosoSourceCategoryMappingApiResponse | null;
         if (mappingRes.ok && mappingData?.ok) {
           const mappedL1Id = Number(mappingData.mapping.l1_japan_id) || null;
@@ -326,15 +318,14 @@ export default function CrawlerImport() {
     }
 
     try {
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) {
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) {
         alert("尚未登入管理員，請重新登入後再試");
         return;
       }
 
       const res = await fetch("/api/admin/sync/doso/credentials", {
         method: "PUT",
-        headers: { Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
           source,
           username,
@@ -552,29 +543,15 @@ export default function CrawlerImport() {
     setCrawlerFiltered(applyFilterSort(merged));
   };
 
-  const getAdminAccessToken = async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    const willExpireSoon = Boolean(session?.expires_at) && session!.expires_at! * 1000 < Date.now() + 60_000;
-    if (session?.access_token && !willExpireSoon) {
-      return session.access_token;
-    }
-
-    const { data: refreshed } = await supabase.auth.refreshSession();
-    return refreshed?.session?.access_token || session?.access_token || null;
-  };
+  const getAdminUserId = async () => (await getSessionUser())?.id ?? null;
 
   const fetchImportSessions = async (keepCurrent = true, preferredSessionId?: number | null) => {
     try {
       setRefreshingSessions(true);
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) return;
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) return;
 
-      const res = await fetch("/api/admin/sync/doso/import/sessions", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      const res = await fetch("/api/admin/sync/doso/import/sessions");
       const data = (await res.json().catch(() => null)) as DosoImportSessionsListApiResponse | null;
       if (!res.ok || !data || !data.ok) return;
 
@@ -747,8 +724,8 @@ export default function CrawlerImport() {
     setCurrentSyncTargetUrl(targetUrl);
 
     try {
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) {
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) {
         setProbeError("尚未登入管理員，請重新登入後再試");
         return;
       }
@@ -757,7 +734,6 @@ export default function CrawlerImport() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           username: username || undefined,
@@ -816,8 +792,8 @@ export default function CrawlerImport() {
     setCurrentSyncTargetUrl(importSession.target_url || "");
 
     try {
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) {
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) {
         setProbeError("尚未登入管理員，請重新登入後再試");
         return;
       }
@@ -826,7 +802,6 @@ export default function CrawlerImport() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({ batch_size: runBatchSize }),
       });
@@ -867,11 +842,9 @@ export default function CrawlerImport() {
         setImportSession(picked);
       }
 
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) return;
-      const res = await fetch(`/api/admin/sync/doso/import/${sessionId}/progress`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) return;
+      const res = await fetch(`/api/admin/sync/doso/import/${sessionId}/progress`);
       const data = (await res.json().catch(() => null)) as DosoImportProgressApiResponse | null;
       if (!res.ok || !data || !data.ok) return;
       setImportSession(data.session);
@@ -890,15 +863,14 @@ export default function CrawlerImport() {
     setProbeError(null);
     setImportLoadingMessage("刪除session請稍後");
     try {
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) {
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) {
         setProbeError("尚未登入管理員，請重新登入後再試");
         return;
       }
 
       const res = await fetch(`/api/admin/sync/doso/import/${sessionId}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${accessToken}` },
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) {
@@ -923,12 +895,10 @@ export default function CrawlerImport() {
     if (!importSession) return;
 
     try {
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) return;
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) return;
 
-      const res = await fetch(`/api/admin/sync/doso/import/${importSession.session_id}/progress`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      const res = await fetch(`/api/admin/sync/doso/import/${importSession.session_id}/progress`);
 
       const data = (await res.json().catch(() => null)) as DosoImportProgressApiResponse | null;
       if (!res.ok || !data || !data.ok) return;
@@ -980,13 +950,12 @@ export default function CrawlerImport() {
         importSession.status !== "failed" &&
         importSession.status !== "paused"
       ) {
-        const accessToken = await getAdminAccessToken();
-        if (accessToken) {
+        const adminUserId = await getAdminUserId();
+        if (adminUserId) {
           await fetch(`/api/admin/sync/doso/import/${importSession.session_id}/pause`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${accessToken}`,
             },
           }).catch(() => null);
         }
@@ -1012,12 +981,9 @@ export default function CrawlerImport() {
         const formData = new FormData();
         formData.append("file", file);
 
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData.session?.access_token;
 
         const res = await fetch("/api/upload", {
           method: "POST",
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
           body: formData,
         });
 
@@ -1261,10 +1227,10 @@ export default function CrawlerImport() {
   const requestPublishConfirm = async (
     payload: any,
     manualMergeCategoryIds?: number[] | null,
-    providedToken?: string | null
+    providedUserId?: string | null
   ) => {
-    const accessToken = providedToken || (await getAdminAccessToken());
-    if (!accessToken) {
+    const adminUserId = providedUserId || (await getAdminUserId());
+    if (!adminUserId) {
       return { ok: false as const, error: "unauthorized" };
     }
     const body = {
@@ -1278,7 +1244,6 @@ export default function CrawlerImport() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify(body),
     });
@@ -1312,8 +1277,8 @@ export default function CrawlerImport() {
   const publishNow = async () => {
     try {
       setPublishing(true);
-      const accessToken = await getAdminAccessToken();
-      if (!accessToken) {
+      const adminUserId = await getAdminUserId();
+      if (!adminUserId) {
         alert("尚未登入管理員，請重新登入後再試");
         return;
       }
@@ -1370,7 +1335,6 @@ export default function CrawlerImport() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           sku: payload.sku,
@@ -1781,8 +1745,8 @@ export default function CrawlerImport() {
     const toInt = (v: any) =>
       v === null || v === undefined || v === "" ? null : Math.floor(Number(v));
 
-    const accessToken = await getAdminAccessToken();
-    if (!accessToken) {
+    const adminUserId = await getAdminUserId();
+    if (!adminUserId) {
       setBatchPublishing(false);
       alert("尚未登入管理員，請重新登入後再試");
       return;
@@ -1851,7 +1815,7 @@ export default function CrawlerImport() {
 
       try {
         if (useManualMergeForAll) {
-          const result = await requestPublishConfirm(payload, manualMergeCategoryIds || null, accessToken);
+          const result = await requestPublishConfirm(payload, manualMergeCategoryIds || null, adminUserId);
           if (result.ok) {
             successCount++;
             publishedCodes.push(String(p.productCode || ""));
@@ -1881,7 +1845,6 @@ export default function CrawlerImport() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
           },
           body: JSON.stringify({
             sku: payload.sku,
@@ -1920,7 +1883,7 @@ export default function CrawlerImport() {
         const result = await requestPublishConfirm(
           payload,
           needsReview ? (manualMergeCategoryIds || null) : null,
-          accessToken
+          adminUserId
         );
         if (result.ok) {
           successCount++;

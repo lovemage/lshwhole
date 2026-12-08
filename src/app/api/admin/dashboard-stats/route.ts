@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { denyNonAdmin } from "@/lib/auth";
 
 const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8
 
@@ -43,8 +44,11 @@ function pctChange(current: number, prev: number): { value: number; label: strin
 }
 
 export async function GET(request: NextRequest) {
+  const denied = await denyNonAdmin();
+  if (denied) return denied;
+
   try {
-    const admin = supabaseAdmin();
+    const admin = db();
     const { searchParams } = new URL(request.url);
 
     const months = Math.max(1, Math.min(24, Number(searchParams.get("months") || "12")));

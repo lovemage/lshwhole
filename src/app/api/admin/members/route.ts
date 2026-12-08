@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/adminAuth";
 
 // 獲取會員列表
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const admin = supabaseAdmin();
+    const admin = db();
 
     const { searchParams } = new URL(request.url);
     const limit = Number(searchParams.get("limit") || "50");
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       date45DaysAgo.setDate(date45DaysAgo.getDate() - 45);
       const dateStr = date45DaysAgo.toISOString();
       
-      // Supabase query builder 限制：複雜的 OR/AND 組合較難一次完成
+      // 查詢層限制：複雜的 OR/AND 組合較難一次完成
       // 這裡先篩選 tier，然後用 lt (less than) last_purchase_date
       // 注意：這可能會遺漏 "從未消費但註冊超過45天" 的人，若需包含可再調整
       query = query.in("tier", ["retail", "wholesale"]).lt("last_purchase_date", dateStr);

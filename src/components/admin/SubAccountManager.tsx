@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { NAV_ITEMS } from "./constants";
-import { supabase } from "@/lib/supabase";
 
 interface SubAccount {
   user_id: string;
@@ -26,20 +25,10 @@ export default function SubAccountManager() {
     fetchSubAccounts();
   }, []);
 
-  const getAuthHeader = async () => {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    const headers: Record<string, string> = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return headers;
-  };
-
   const fetchSubAccounts = async () => {
     try {
       setSubAccountsLoading(true);
-      const res = await fetch("/api/admin/sub-accounts", {
-        headers: await getAuthHeader(),
-      });
+      const res = await fetch("/api/admin/sub-accounts");
       if (res.ok) {
         const data = await res.json();
         setSubAccounts(data);
@@ -64,10 +53,9 @@ export default function SubAccountManager() {
         ? { ...subAccountForm, user_id: editingSubAccount.user_id }
         : subAccountForm;
 
-      const authHeader = await getAuthHeader();
       const res = await fetch("/api/admin/sub-accounts", {
         method,
-        headers: { "Content-Type": "application/json", ...authHeader },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
 
@@ -94,7 +82,6 @@ export default function SubAccountManager() {
     try {
       const res = await fetch(`/api/admin/sub-accounts?user_id=${userId}`, {
         method: "DELETE",
-        headers: await getAuthHeader(),
       });
       if (res.ok) {
         alert("子帳戶已刪除");

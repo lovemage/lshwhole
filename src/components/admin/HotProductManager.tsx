@@ -49,14 +49,10 @@ export default function HotProductManager() {
   const fetchHotProducts = async () => {
     try {
       setHotProductsLoading(true);
-      const res = await fetch("/api/admin/hot-products", {
-        headers: { Authorization: `Bearer ${localStorage.getItem("supabase.auth.token")}` }
-      });
-      // Retry without header if first attempt fails or just rely on cookie
-      const res2 = await fetch("/api/admin/hot-products");
+      const res = await fetch("/api/admin/hot-products");
 
-      if (res2.ok) {
-        const j = await res2.json();
+      if (res.ok) {
+        const j = await res.json();
         setHotProducts(j.products || []);
       } else {
         console.error("Failed to fetch hot products");

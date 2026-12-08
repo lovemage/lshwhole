@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser } from "@/lib/authClient";
 
 interface OrderItem {
   id: number;
@@ -51,18 +51,14 @@ export default function MemberOrdersPage() {
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
+      const user = await getSessionUser();
       
-      if (!session) {
+      if (!user) {
         router.push("/login");
         return;
       }
 
-      const res = await fetch("/api/orders", {
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
+      const res = await fetch("/api/orders");
 
       if (!res.ok) {
         throw new Error("載入訂單失敗");
@@ -126,8 +122,8 @@ export default function MemberOrdersPage() {
 
     try {
       setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      const user = await getSessionUser();
+      if (!user) {
         router.push("/login");
         return;
       }
@@ -135,7 +131,6 @@ export default function MemberOrdersPage() {
       const res = await fetch(`/api/orders/${orderId}/pay-item-shipping`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${session.access_token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ item_ids: itemIds }),

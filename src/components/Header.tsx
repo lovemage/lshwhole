@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getSessionUser, signOut } from "@/lib/authClient";
 import { useMemberPermissions } from "@/lib/memberPermissions";
 import CartBadge from "@/components/CartBadge";
 
@@ -66,52 +66,14 @@ export default function Header() {
 
     const fetchUserStatus = async () => {
       try {
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError) {
-          const msg = (sessionError as any)?.message || String(sessionError);
-          if (msg.includes("Invalid Refresh Token") || msg.includes("Refresh Token Not Found")) {
-            await supabase.auth.signOut({ scope: "local" });
-            setCurrentUser(null);
-            setWalletBalance(null);
-            setIsAdmin(false);
-            return;
-          }
-        }
-        const user = session?.user ?? null;
+        const user = await getSessionUser();
         if (user) {
-          setCurrentUser({ email: user.email ?? null });
+          setCurrentUser({ email: user.email });
+          setIsAdmin(user.isAdmin);
 
-          try {
-            const token = session?.access_token;
-            if (token) {
-              const profileRes = await fetch("/api/profile", {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                },
-              });
-              if (profileRes.ok) {
-                const profile = await profileRes.json().catch(() => null);
-                setIsAdmin(Boolean((profile as any)?.is_admin));
-              } else {
-                setIsAdmin(false);
-              }
-            } else {
-              setIsAdmin(false);
-            }
-          } catch {
-            setIsAdmin(false);
-          }
-
-          const { data: walletData, error: walletError } = await supabase
-            .from("wallets")
-            .select("balance_twd")
-            .eq("user_id", user.id)
-            .maybeSingle();
-          if (!walletError && walletData) {
-            setWalletBalance(walletData.balance_twd ?? 0);
-          } else {
-            setWalletBalance(0);
-          }
+          const profileRes = await fetch("/api/profile");
+          const profile = profileRes.ok ? await profileRes.json() : null;
+          setWalletBalance(profile?.balance_twd ?? 0);
         } else {
           setCurrentUser(null);
           setWalletBalance(null);
@@ -123,25 +85,11 @@ export default function Header() {
     };
     fetchUserStatus();
 
-    // Listen for auth changes
-    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-         fetchUserStatus();
-      } else if (event === 'SIGNED_OUT') {
-         setCurrentUser(null);
-         setWalletBalance(null);
-         setIsAdmin(false);
-      }
-    });
-
-    return () => {
-      authListener.subscription.unsubscribe();
-    };
   }, []);
 
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut();
+      await signOut();
       router.push("/");
       setCurrentUser(null);
       setWalletBalance(null);
