@@ -1,5 +1,6 @@
 "use client";
 
+import CategoryIcon from "@/components/CategoryIcon";
 import Link from "next/link";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -232,7 +233,7 @@ export default function Header() {
                     {l1Categories.map(l1 => (
                     <div key={l1.id} className="flex flex-col gap-2">
                       <Link href={`/products?category_id=${l1.id}`} className="font-bold text-gray-900 hover:text-primary mb-2 flex items-center gap-2">
-                        {l1.icon && <span className="text-lg">{l1.icon}</span>}
+                        <CategoryIcon icon={l1.icon} className="text-lg" />
                         {l1.name}
                       </Link>
                       <div className="flex flex-col gap-1 pl-2 border-l border-gray-100">
@@ -369,7 +370,7 @@ export default function Header() {
                     <div key={l1.id}>
                       <div className="flex justify-between items-center py-1">
                         <Link href={`/products?category_id=${l1.id}`} onClick={() => setIsMobileMenuOpen(false)} className="text-sm text-gray-800 flex items-center gap-2">
-                          {l1.icon} {l1.name}
+                          <CategoryIcon icon={l1.icon} className="text-lg" /> {l1.name}
                         </Link>
                         <button onClick={(e) => { e.stopPropagation(); setMobileCategoryOpen(mobileCategoryOpen === l1.id ? null : l1.id); }} className="p-1">
                            <span className="material-symbols-outlined text-base text-gray-400">{mobileCategoryOpen === l1.id ? 'remove' : 'add'}</span>

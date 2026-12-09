@@ -1,5 +1,6 @@
 "use client";
 
+import CategoryIcon from "@/components/CategoryIcon";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -609,7 +610,7 @@ function ProductsPageInner() {
                          }`}
                        >
                          <div className="flex items-center gap-3">
-                           <span className="text-xl">{l1.icon}</span>
+                           <CategoryIcon icon={l1.icon} className="text-xl" />
                            <span className="font-bold">{l1.name}</span>
                          </div>
                          <span className={`material-symbols-outlined text-sm transition-transform duration-300 ${isL1Expanded ? "rotate-180" : ""} ${isL1Selected ? "text-white" : "text-gray-300 group-hover:text-primary"}`}>

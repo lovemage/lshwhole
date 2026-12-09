@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import CategoryIcon from "@/components/CategoryIcon";
 import IconPicker from "@/components/IconPicker";
 
 interface Category {
@@ -291,15 +292,7 @@ export default function CategoryManager() {
                 >
                   <div className="flex justify-between items-start">
                     <div className="flex-1 flex items-center gap-3">
-                      {cat.icon && (
-                        /[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]/u.test(cat.icon) ? (
-                          <span className="text-xl">{cat.icon}</span>
-                        ) : (
-                          <span className="material-symbols-outlined text-xl text-primary">
-                            {cat.icon}
-                          </span>
-                        )
-                      )}
+                      <CategoryIcon icon={cat.icon} className="text-xl" symbolClassName="text-primary" />
                       <div>
                         <p className="font-medium text-text-primary-light">{cat.name}</p>
                         <p className="text-xs text-text-secondary-light">{cat.slug}</p>
@@ -371,15 +364,7 @@ export default function CategoryManager() {
                 >
                   <div className="flex justify-between items-start">
                     <div className="flex-1 flex items-center gap-3">
-                      {cat.icon && (
-                        /[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]/u.test(cat.icon) ? (
-                          <span className="text-xl">{cat.icon}</span>
-                        ) : (
-                          <span className="material-symbols-outlined text-xl text-primary">
-                            {cat.icon}
-                          </span>
-                        )
-                      )}
+                      <CategoryIcon icon={cat.icon} className="text-xl" symbolClassName="text-primary" />
                       <div>
                         <p className="font-medium text-text-primary-light">{cat.name}</p>
                         <p className="text-xs text-text-secondary-light">{cat.slug}</p>
@@ -447,15 +432,7 @@ export default function CategoryManager() {
                 >
                   <div className="flex justify-between items-start">
                     <div className="flex-1 flex items-center gap-3">
-                      {cat.icon && (
-                        /[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]/u.test(cat.icon) ? (
-                          <span className="text-xl">{cat.icon}</span>
-                        ) : (
-                          <span className="material-symbols-outlined text-xl text-primary">
-                            {cat.icon}
-                          </span>
-                        )
-                      )}
+                      <CategoryIcon icon={cat.icon} className="text-xl" symbolClassName="text-primary" />
                       <div>
                         <p className="font-medium text-text-primary-light">{cat.name}</p>
                         <p className="text-xs text-text-secondary-light">{cat.slug}</p>
@@ -695,15 +672,9 @@ export default function CategoryManager() {
                   >
                     {categoryFormData.icon ? (
                       <>
-                        {/[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]/u.test(categoryFormData.icon) ? (
-                          <span className="text-lg">{categoryFormData.icon}</span>
-                        ) : (
-                          <span className="material-symbols-outlined text-lg text-primary">
-                            {categoryFormData.icon}
-                          </span>
-                        )}
+                        <CategoryIcon icon={categoryFormData.icon} className="text-lg" symbolClassName="text-primary" />
                         <span className="text-sm text-text-primary-light">
-                          {categoryFormData.icon}
+                          更換圖標
                         </span>
                       </>
                     ) : (
