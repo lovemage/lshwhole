@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
 /**
  * GET /api/limited-time-products
@@ -39,7 +40,8 @@ export async function GET(request: NextRequest) {
     }
 
     // Format images
-    const formatted = (products || []).map((p: any) => {
+    const visibleIds = await getVisibleProductIds();
+    const formatted = (products || []).filter((p: any) => !visibleIds || visibleIds.includes(p.id)).map((p: any) => {
       let coverImage = null;
       if (p.product_images && p.product_images.length > 0) {
         const sorted = p.product_images.sort((a: any, b: any) => (a.sort || 0) - (b.sort || 0));

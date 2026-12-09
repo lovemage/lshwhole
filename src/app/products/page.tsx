@@ -115,8 +115,8 @@ function ProductsPageInner() {
   // Category Accordion Expanded State
   const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<number>>(new Set());
 
-  const urlSyncRef = useRef<{ lastCategoryId: number | null; ready: boolean }>({
-    lastCategoryId: null,
+  const urlSyncRef = useRef<{ lastKey: string | null; ready: boolean }>({
+    lastKey: null,
     ready: false,
   });
 
@@ -156,6 +156,7 @@ function ProductsPageInner() {
 
   const fetchProducts = async (opts?: {
     categoryId?: number | null;
+    l1Id?: number | null;
     tagIds?: number[];
     search?: string;
     page?: number;
@@ -172,6 +173,7 @@ function ProductsPageInner() {
     params.set("offset", String((page - 1) * PAGE_SIZE));
     if (opts?.search) params.set("search", opts.search);
     if (opts?.categoryId) params.set("category_id", String(opts.categoryId));
+    if (opts?.l1Id) params.set("l1_id", String(opts.l1Id));
     if (opts?.tagIds && opts.tagIds.length > 0) params.set("tag_ids", opts.tagIds.join(","));
     setLoading(true);
     try {
@@ -222,23 +224,22 @@ function ProductsPageInner() {
     }
   };
 
-  const handleL2Click = (id: number) => {
-     if (selectedL2Id === id) {
+  const handleL2Click = (l1Id: number, id: number) => {
+     if (selectedL1Id === l1Id && selectedL2Id === id) {
        toggleCategoryExpand(id);
      } else {
+       setSelectedL1Id(l1Id);
        setSelectedL2Id(id);
        setSelectedL3Id(null);
        setExpandedCategoryIds(prev => new Set(prev).add(id));
      }
   };
 
-  const handleL3Click = (id: number) => {
-    if (selectedL3Id === id) {
-       // 取消選中 L3，回退到 L2
-       setSelectedL3Id(null); 
-    } else {
-       setSelectedL3Id(id);
-    }
+  const handleL3Click = (l1Id: number, l2Id: number, id: number) => {
+    const isSelected = selectedL1Id === l1Id && selectedL2Id === l2Id && selectedL3Id === id;
+    setSelectedL1Id(l1Id);
+    setSelectedL2Id(l2Id);
+    setSelectedL3Id(isSelected ? null : id); // 再點一次取消選中 L3，回退到 L2
   };
 
   const toggleTag = (id: number) => {
@@ -265,13 +266,16 @@ function ProductsPageInner() {
       return;
     }
 
-    if (urlSyncRef.current.lastCategoryId === categoryId && urlSyncRef.current.ready) {
+    // L2／L3 各國共用，由 l1_id 指定是哪個國家
+    const urlL1Id = Number(searchParams.get("l1_id")) || null;
+    const urlKey = `${categoryId ?? ""}:${urlL1Id ?? ""}`;
+    if (urlSyncRef.current.lastKey === urlKey && urlSyncRef.current.ready) {
       return;
     }
 
     // If no category_id provided, allow normal behavior.
     if (categoryId === null) {
-      urlSyncRef.current.lastCategoryId = null;
+      urlSyncRef.current.lastKey = urlKey;
       urlSyncRef.current.ready = true;
       return;
     }
@@ -285,7 +289,7 @@ function ProductsPageInner() {
 
     const cat = categoriesAll.find((c) => c.id === categoryId);
     if (!cat) {
-      urlSyncRef.current.lastCategoryId = categoryId;
+      urlSyncRef.current.lastKey = urlKey;
       urlSyncRef.current.ready = true;
       return;
     }
@@ -311,7 +315,8 @@ function ProductsPageInner() {
       return null;
     };
 
-    const l1 = cat.level === 1 ? categoryId : cat.level === 2 ? findParentOfLevel(categoryId, 1) : findParentOfLevel(categoryId, 1);
+    const urlL1 = categoriesAll.find((c) => c.id === urlL1Id && c.level === 1);
+    const l1 = cat.level === 1 ? categoryId : urlL1?.id ?? findParentOfLevel(categoryId, 1);
     const l2 = cat.level === 2 ? categoryId : cat.level === 3 ? findParentOfLevel(categoryId, 2) : null;
     const l3 = cat.level === 3 ? categoryId : null;
 
@@ -326,7 +331,7 @@ function ProductsPageInner() {
       return next;
     });
 
-    urlSyncRef.current.lastCategoryId = categoryId;
+    urlSyncRef.current.lastKey = urlKey;
     urlSyncRef.current.ready = true;
   }, [searchParams, categoriesAll, relations]);
 
@@ -355,6 +360,7 @@ function ProductsPageInner() {
     }
     fetchProducts({
       categoryId: getCurrentCategoryId(),
+      l1Id: selectedL1Id,
       tagIds: selectedTagIds,
       search: debouncedSearchTerm,
       page: currentPage,
@@ -624,12 +630,12 @@ function ProductsPageInner() {
                            <div className="bg-gray-50/50 rounded-2xl p-2 space-y-1">
                              {getChildren(l1.id, 2).map(l2 => {
                                const isL2Expanded = expandedCategoryIds.has(l2.id);
-                               const isL2Selected = selectedL2Id === l2.id;
+                               const isL2Selected = isL1Selected && selectedL2Id === l2.id;
                                
                                return (
                                  <div key={l2.id}>
                                    <div 
-                                     onClick={(e) => { e.stopPropagation(); handleL2Click(l2.id); }}
+                                     onClick={(e) => { e.stopPropagation(); handleL2Click(l1.id, l2.id); }}
                                      className={`flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-colors ${
                                        isL2Selected ? "text-primary font-bold bg-white shadow-sm" : "text-gray-500 hover:text-gray-800 hover:bg-white/60"
                                      }`}
@@ -646,11 +652,11 @@ function ProductsPageInner() {
                                    {isL2Expanded && (
                                      <div className="pl-4 pr-1 py-1 space-y-1">
                                         {getChildren(l2.id, 3).map(l3 => {
-                                          const isL3Selected = selectedL3Id === l3.id;
+                                          const isL3Selected = isL2Selected && selectedL3Id === l3.id;
                                           return (
                                             <div
                                               key={l3.id}
-                                              onClick={(e) => { e.stopPropagation(); handleL3Click(l3.id); }}
+                                              onClick={(e) => { e.stopPropagation(); handleL3Click(l1.id, l2.id, l3.id); }}
                                               className={`px-3 py-1.5 rounded-lg cursor-pointer text-xs font-medium transition-all ${
                                                 isL3Selected ? "text-primary bg-primary/5 border border-primary/20" : "text-gray-400 hover:text-gray-700"
                                               }`}

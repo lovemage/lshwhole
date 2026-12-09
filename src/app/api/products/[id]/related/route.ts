@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
  const ensureHttps = (url: string | null | undefined) =>
   url ? url.replace(/^http:/, "https:") : null;
@@ -14,6 +15,8 @@ export async function GET(
     const { searchParams } = new URL(request.url);
     const limit = Math.min(parseInt(searchParams.get("limit") || "4"), 12);
 
+    const visibleIds = await getVisibleProductIds();
+
     // 1. 獲取當前商品的所有分類
     const { data: currentProductCategories, error: catError } = await admin
       .from("product_category_map")
@@ -27,7 +30,7 @@ export async function GET(
 
     if (!currentProductCategories || currentProductCategories.length === 0) {
       // 如果當前商品沒有分類，返回隨機商品
-      return getRandomProducts(admin, id, limit);
+      return getRandomProducts(admin, id, limit, visibleIds);
     }
 
     const currentCategoryIds = currentProductCategories.map(c => c.category_id);
@@ -40,7 +43,7 @@ export async function GET(
 
     if (catInfoError) {
       console.error("Error fetching category info:", catInfoError);
-      return getRandomProducts(admin, id, limit);
+      return getRandomProducts(admin, id, limit, visibleIds);
     }
 
     // 找出 L2 分類
@@ -48,7 +51,7 @@ export async function GET(
     
     if (l2Categories.length === 0) {
       // 如果沒有 L2 分類，返回隨機商品
-      return getRandomProducts(admin, id, limit);
+      return getRandomProducts(admin, id, limit, visibleIds);
     }
 
     // 3. 從 L2 分類中獲取相關商品
@@ -63,16 +66,18 @@ export async function GET(
 
     if (relatedError) {
       console.error("Error fetching related product IDs:", relatedError);
-      return getRandomProducts(admin, id, limit);
+      return getRandomProducts(admin, id, limit, visibleIds);
     }
 
     if (!relatedProductIds || relatedProductIds.length === 0) {
       // 如果沒有相關商品，返回隨機商品
-      return getRandomProducts(admin, id, limit);
+      return getRandomProducts(admin, id, limit, visibleIds);
     }
 
     // 去重並隨機排序
-    const uniqueProductIds = [...new Set(relatedProductIds.map(p => p.product_id))];
+    const uniqueProductIds = [...new Set(relatedProductIds.map(p => p.product_id))].filter(
+      (productId) => !visibleIds || visibleIds.includes(productId)
+    );
     const shuffledIds = shuffleArray(uniqueProductIds).slice(0, limit);
 
     // 4. 獲取商品詳細資訊
@@ -131,14 +136,15 @@ export async function GET(
 }
 
 // 獲取隨機商品的輔助函數
-async function getRandomProducts(admin: any, excludeId: string, limit: number) {
+async function getRandomProducts(admin: any, excludeId: string, limit: number, visibleIds: number[] | null) {
   try {
-    const { data: products, error } = await admin
+    let query = admin
       .from("products")
       .select("id, sku, title_zh, title_original, retail_price_twd")
       .eq("status", "published")
-      .neq("id", excludeId)
-      .limit(limit * 3); // 獲取更多商品以便隨機選擇
+      .neq("id", excludeId);
+    if (visibleIds) query = query.in("id", visibleIds);
+    const { data: products, error } = await query.limit(limit * 3); // 獲取更多商品以便隨機選擇
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });

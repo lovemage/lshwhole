@@ -239,14 +239,14 @@ export default function Header() {
                       <div className="flex flex-col gap-1 pl-2 border-l border-gray-100">
                         {getChildren(l1.id, 2).map(l2 => (
                           <div key={l2.id} className="group/l2">
-                            <Link href={`/products?category_id=${l2.id}`} className="text-sm text-gray-600 hover:text-primary block py-0.5">
+                            <Link href={`/products?category_id=${l2.id}&l1_id=${l1.id}`} className="text-sm text-gray-600 hover:text-primary block py-0.5">
                               {l2.name}
                             </Link>
                             {/* L3 inside L2? Maybe just show top items or skip for clean look if too many */}
                             {/* Let's list L3 inline or small */}
                             <div className="pl-2 hidden group-hover/l2:block">
                                {getChildren(l2.id, 3).map(l3 => (
-                                 <Link key={l3.id} href={`/products?category_id=${l3.id}`} className="text-xs text-gray-500 hover:text-primary block py-0.5">
+                                 <Link key={l3.id} href={`/products?category_id=${l3.id}&l1_id=${l1.id}`} className="text-xs text-gray-500 hover:text-primary block py-0.5">
                                    - {l3.name}
                                  </Link>
                                ))}
@@ -383,7 +383,7 @@ export default function Header() {
                           {getChildren(l1.id, 2).map(l2 => (
                             <div key={l2.id}>
                               <div className="flex justify-between items-center py-1">
-                                <Link href={`/products?category_id=${l2.id}`} onClick={() => setIsMobileMenuOpen(false)} className="text-xs text-gray-600">
+                                <Link href={`/products?category_id=${l2.id}&l1_id=${l1.id}`} onClick={() => setIsMobileMenuOpen(false)} className="text-xs text-gray-600">
                                   {l2.name}
                                 </Link>
                                 <button onClick={(e) => { e.stopPropagation(); setMobileL2Open(mobileL2Open === l2.id ? null : l2.id); }} className="p-1">
@@ -395,7 +395,7 @@ export default function Header() {
                               <div className={`transition-all duration-300 overflow-hidden ${mobileL2Open === l2.id ? 'max-h-[300px] opacity-100' : 'max-h-0 opacity-0'}`}>
                                 <div className="pl-3 flex flex-col space-y-1 pb-1">
                                   {getChildren(l2.id, 3).map(l3 => (
-                                    <Link key={l3.id} href={`/products?category_id=${l3.id}`} onClick={() => setIsMobileMenuOpen(false)} className="text-xs text-gray-500 block py-0.5">
+                                    <Link key={l3.id} href={`/products?category_id=${l3.id}&l1_id=${l1.id}`} onClick={() => setIsMobileMenuOpen(false)} className="text-xs text-gray-500 block py-0.5">
                                       - {l3.name}
                                     </Link>
                                   ))}

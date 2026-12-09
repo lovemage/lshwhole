@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
  const ensureHttps = (url: string | null | undefined) =>
   url ? url.replace(/^http:/, "https:") : null;
@@ -14,11 +15,11 @@ export async function GET(request: NextRequest) {
     const offset = Number(searchParams.get("offset") || "0");
     const search = searchParams.get("search") || "";
     const categoryIdRaw = searchParams.get("category_id");
+    const l1IdRaw = searchParams.get("l1_id"); // L2／L3 各國共用，需另外指定國家
     const tagIdsRaw = searchParams.get("tag_ids");
 
     // 嘗試根據 Authorization header 取得目前會員 tier（零售 / 批發 / VIP）
     let userTier: "retail" | "wholesale" | "vip" | null = null;
-    let allowedL1: number[] | null = null;
     const user = await getCurrentUser();
 
     if (user) {
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
 
         const { data: profile, error: profileErr } = await admin
           .from("profiles")
-          .select("tier, allowed_l1_category_ids, login_enabled, account_status")
+          .select("tier, login_enabled, account_status")
           .eq("user_id", user.id)
           .single();
 
@@ -47,7 +48,6 @@ export async function GET(request: NextRequest) {
         }
 
         userTier = profile.tier as "retail" | "wholesale" | "vip";
-        allowedL1 = profile.allowed_l1_category_ids || null;
       } catch (e) {
         console.error("resolve user tier failed in /api/retail/products", e);
         return NextResponse.json({ error: "驗證失敗" }, { status: 401 });
@@ -79,44 +79,6 @@ export async function GET(request: NextRequest) {
 
     // 收集需要篩選的商品 ID
     let filteredProductIds: number[] | null = null;
-    let allowedCategoryIds: number[] | null = null;
-
-    if (allowedL1 && allowedL1.length > 0) {
-      const { data: categories, error: catErr } = await admin
-        .from("categories")
-        .select("id, level");
-      if (catErr) return NextResponse.json({ error: catErr.message }, { status: 400 });
-
-      const { data: rels, error: relErr } = await admin
-        .from("category_relations")
-        .select("parent_category_id, child_category_id");
-      if (relErr) return NextResponse.json({ error: relErr.message }, { status: 400 });
-
-      const adj = new Map<number, number[]>();
-      rels?.forEach((r) => {
-        const arr = adj.get(r.parent_category_id) || [];
-        arr.push(r.child_category_id);
-        adj.set(r.parent_category_id, arr);
-      });
-
-      const allowedSet = new Set<number>();
-      const l1Existing = new Set((categories || []).filter((c: any) => c.level === 1).map((c: any) => c.id));
-      allowedL1.forEach((id) => {
-        if (!l1Existing.has(id)) return;
-        const q: number[] = [id];
-        while (q.length) {
-          const cur = q.shift()!;
-          if (allowedSet.has(cur)) continue;
-          allowedSet.add(cur);
-          (adj.get(cur) || []).forEach((child) => q.push(child));
-        }
-      });
-      allowedCategoryIds = Array.from(allowedSet);
-
-      if (allowedCategoryIds.length === 0) {
-        return NextResponse.json({ data: [], count: 0 });
-      }
-    }
 
     // 若有傳入分類，過濾商品
     if (categoryIdRaw) {
@@ -171,6 +133,16 @@ export async function GET(request: NextRequest) {
           .in("category_id", Array.from(targetIds));
         if (mapErr) return NextResponse.json({ error: mapErr.message }, { status: 400 });
         filteredProductIds = (pcm || []).map((x: any) => x.product_id);
+
+        if (l1IdRaw) {
+          const { data: inL1, error: l1Err } = await admin
+            .from("product_category_map")
+            .select("product_id")
+            .eq("category_id", Number(l1IdRaw));
+          if (l1Err) return NextResponse.json({ error: l1Err.message }, { status: 400 });
+          const l1ProductIds = new Set((inL1 || []).map((x: any) => x.product_id));
+          filteredProductIds = (filteredProductIds || []).filter((id) => l1ProductIds.has(id));
+        }
       }
     }
 
@@ -198,20 +170,10 @@ export async function GET(request: NextRequest) {
     }
 
     // 應用篩選結果
-    if (allowedCategoryIds && allowedCategoryIds.length > 0) {
-      const { data: pcmAllowed, error: pcmAllowedErr } = await admin
-        .from("product_category_map")
-        .select("product_id")
-        .in("category_id", allowedCategoryIds);
-      if (pcmAllowedErr) return NextResponse.json({ error: pcmAllowedErr.message }, { status: 400 });
-      const allowedProductIds = Array.from(new Set((pcmAllowed || []).map((x: any) => x.product_id)));
-      if (allowedProductIds.length === 0) return NextResponse.json({ data: [], count: 0 });
-
-      if (filteredProductIds !== null) {
-        filteredProductIds = filteredProductIds.filter((id) => allowedProductIds.includes(id));
-      } else {
-        filteredProductIds = allowedProductIds;
-      }
+    const visibleIds = await getVisibleProductIds();
+    if (visibleIds) {
+      const visible = new Set(visibleIds);
+      filteredProductIds = filteredProductIds === null ? visibleIds : filteredProductIds.filter((id) => visible.has(id));
     }
 
     if (filteredProductIds !== null) {

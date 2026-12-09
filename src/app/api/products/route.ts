@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
  const ensureHttps = (url: string) => (url ? url.replace(/^http:/, "https:") : url);
 
@@ -22,6 +23,8 @@ export async function GET(request: NextRequest) {
       .range(Number(offset), Number(offset) + Number(limit) - 1);
 
     if (!isAdmin) query = query.eq("status", "published");
+    const visibleIds = await getVisibleProductIds();
+    if (visibleIds) query = query.in("id", visibleIds);
 
     if (search) {
       query = query.or(`sku.ilike.%${search}%,title_zh.ilike.%${search}%,title_original.ilike.%${search}%`);

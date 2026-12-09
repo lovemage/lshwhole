@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
  const ensureHttps = (url: string) => (url ? url.replace(/^http:/, "https:") : url);
 const isMissingVariantNameColumnError = (error: { code?: string; message?: string } | null | undefined) =>
@@ -15,7 +16,6 @@ export async function GET(
 
     // 解析目前會員 tier，用來決定是否顯示批發價
     let userTier: "retail" | "wholesale" | "vip" | null = null;
-    let allowedL1: number[] | null = null;
     const user = await getCurrentUser();
 
     if (user) {
@@ -23,7 +23,7 @@ export async function GET(
 
         const { data: profile, error: profileErr } = await admin
           .from("profiles")
-          .select("tier, allowed_l1_category_ids, login_enabled, account_status")
+          .select("tier, login_enabled, account_status")
           .eq("user_id", user.id)
           .single();
 
@@ -44,7 +44,6 @@ export async function GET(
         }
 
         userTier = profile.tier as "retail" | "wholesale" | "vip";
-        allowedL1 = profile.allowed_l1_category_ids || null;
       } catch (e) {
         console.error("resolve user tier failed in /api/products/[id]", e);
         return NextResponse.json({ error: "驗證失敗" }, { status: 401 });
@@ -77,49 +76,10 @@ export async function GET(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    // 若有 L1 限制，檢查商品所屬分類是否被允許
-    if (allowedL1 && allowedL1.length > 0) {
-      const { data: rels, error: relErr } = await admin
-        .from("category_relations")
-        .select("parent_category_id, child_category_id");
-      if (relErr) return NextResponse.json({ error: relErr.message }, { status: 400 });
-
-      const { data: categories, error: catErr } = await admin
-        .from("categories")
-        .select("id, level");
-      if (catErr) return NextResponse.json({ error: catErr.message }, { status: 400 });
-
-      const { data: pcm, error: mapErr } = await admin
-        .from("product_category_map")
-        .select("category_id")
-      .eq("product_id", productId);
-      if (mapErr) return NextResponse.json({ error: mapErr.message }, { status: 400 });
-
-      const adj = new Map<number, number[]>();
-      rels?.forEach((r) => {
-        const arr = adj.get(r.parent_category_id) || [];
-        arr.push(r.child_category_id);
-        adj.set(r.parent_category_id, arr);
-      });
-
-      const allowedSet = new Set<number>();
-      const l1Existing = new Set((categories || []).filter((c: any) => c.level === 1).map((c: any) => c.id));
-      allowedL1.forEach((l1) => {
-        if (!l1Existing.has(l1)) return;
-        const q: number[] = [l1];
-        while (q.length) {
-          const cur = q.shift()!;
-          if (allowedSet.has(cur)) continue;
-          allowedSet.add(cur);
-          (adj.get(cur) || []).forEach((child) => q.push(child));
-        }
-      });
-
-      const productCats = new Set((pcm || []).map((x: any) => x.category_id));
-      const intersect = Array.from(productCats).some((cid) => allowedSet.has(cid));
-      if (!intersect) {
-        return NextResponse.json({ error: "此商品不在可瀏覽的分類" }, { status: 403 });
-      }
+    // 若會員有國家（L1）限制，檢查商品是否屬於可瀏覽的國家
+    const visibleIds = await getVisibleProductIds();
+    if (visibleIds && !visibleIds.includes(productId)) {
+      return NextResponse.json({ error: "此商品不在可瀏覽的分類" }, { status: 403 });
     }
 
     // 獲取商品圖片 (包含 is_product 和 is_description)

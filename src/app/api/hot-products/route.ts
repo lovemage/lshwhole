@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
 /**
  * GET /api/hot-products
@@ -37,7 +38,8 @@ export async function GET(request: NextRequest) {
     }
 
     // 轉換格式以符合前端預期
-    const formattedProducts = (hotProducts || []).map((p: any) => {
+    const visibleIds = await getVisibleProductIds();
+    const formattedProducts = (hotProducts || []).filter((p: any) => !visibleIds || visibleIds.includes(p.id)).map((p: any) => {
       // 取得第一張圖片作為封面
       let coverImage = null;
       if (p.product_images && Array.isArray(p.product_images) && p.product_images.length > 0) {

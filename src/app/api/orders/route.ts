@@ -3,6 +3,7 @@ import { db, UserError, withTransaction } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveUnitPrice } from "@/lib/pricing";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
 // 會員端：查詢訂單列表
 export async function GET(request: NextRequest) {
@@ -151,6 +152,11 @@ export async function POST(request: NextRequest) {
       if (item.variant_id != null && !validId(item.variant_id)) {
         return NextResponse.json({ error: "商品規格錯誤" }, { status: 400 });
       }
+    }
+
+    const visibleIds = await getVisibleProductIds();
+    if (visibleIds && items.some((item) => !visibleIds.includes(item.product_id))) {
+      return NextResponse.json({ error: "購物車內有不在可瀏覽分類的商品，請移除後再結帳" }, { status: 403 });
     }
 
     const isWholesale = profile.tier === "wholesale" || profile.tier === "vip";
