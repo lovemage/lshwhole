@@ -1,5 +1,5 @@
 import "server-only";
-import { Pool, types } from "pg";
+import { Pool, types, type PoolClient } from "pg";
 
 /**
  * PostgreSQL 資料層。提供鏈式查詢（from/select/eq/insert...），回傳 { data, error, count }。
@@ -23,6 +23,29 @@ export function pool(): Pool {
     globalForPool.pgPool.on("error", (err) => console.error("PostgreSQL pool error:", err));
   }
   return globalForPool.pgPool;
+}
+
+/** 在單一交易內執行；fn 拋出例外時全部還原。fn 內只能使用傳入的 client。 */
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** 可直接回覆給使用者的錯誤；在交易中拋出會觸發還原。 */
+export class UserError extends Error {
+  constructor(message: string, readonly status = 400, readonly extra: Record<string, unknown> = {}) {
+    super(message);
+  }
 }
 
 export interface DbError {

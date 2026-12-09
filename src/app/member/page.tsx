@@ -420,7 +420,7 @@ export default function MemberPage() {
   const handleUpgradeToWholesale = async () => {
     if (!permissions || permissions.tier !== 'retail') return;
 
-    if (!confirm("確認要扣除 6,000 元代理費並升級為批發會員嗎？")) {
+    if (!confirm(`確認要扣除 ${getUpgradeAgentFee().toLocaleString()} 元代理費並升級為批發會員嗎？`)) {
       return;
     }
 
@@ -512,7 +512,7 @@ export default function MemberPage() {
   };
 
   const getUpgradeAgentFee = () => {
-    if (typeof upgradeSettings?.agent_fee_twd === "number" && upgradeSettings.agent_fee_twd > 0) {
+    if (typeof upgradeSettings?.agent_fee_twd === "number" && upgradeSettings.agent_fee_twd >= 0) {
       return upgradeSettings.agent_fee_twd;
     }
     return DEFAULT_AGENT_FEE;
@@ -773,10 +773,10 @@ export default function MemberPage() {
                 儲值金 ≥ 5,000 元
               </p>
               <p className="text-sm text-gray-700">
-                代理費 6,000 元（從錢包扣除）
+                代理費 {getUpgradeAgentFee().toLocaleString()} 元（從錢包扣除）
               </p>
               <p className="text-xs text-gray-600">
-                總共需要至少 11,000 元
+                總共需要至少 {(5000 + getUpgradeAgentFee()).toLocaleString()} 元
               </p>
               <p className="text-xs text-gray-600">
                 目前儲值金：NT$ {wallet?.balance_twd ?? 0}
@@ -803,7 +803,7 @@ export default function MemberPage() {
               <button
                 type="button"
                 onClick={handleUpgradeToWholesale}
-                disabled={upgradeSubmitting || (wallet?.balance_twd ?? 0) < 11000}
+                disabled={upgradeSubmitting || (wallet?.balance_twd ?? 0) < 5000 + getUpgradeAgentFee()}
                 className="px-4 py-2 bg-primary text-white text-sm font-bold hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {upgradeSubmitting ? "升級中..." : "申請升級為 Wholesale 會員"}

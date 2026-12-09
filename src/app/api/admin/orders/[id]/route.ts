@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db, withTransaction } from "@/lib/db";
 import { denyNonAdmin } from "@/lib/auth";
 
 interface OrderItemRow {
@@ -174,60 +174,38 @@ export async function PUT(
 
       // Handle Cancellation Refund
       if (status === "CANCELLED" && currentOrder.status !== "CANCELLED") {
-        // Get all order items to refund individually
-        const { data: items } = await admin
-          .from("order_items")
-          .select("id, unit_price_twd, qty, refund_amount")
-          .eq("order_id", id);
+        // 退款、回補庫存與改狀態在同一個交易內；鎖定訂單避免重複取消
+        await withTransaction(async (client) => {
+          const { rows: orders } = await client.query("SELECT user_id, status FROM orders WHERE id = $1 FOR UPDATE", [id]);
+          if (!orders[0] || orders[0].status === "CANCELLED") return;
 
-        if (items && items.length > 0) {
-          let totalRefund = 0;
-
-          // Refund each item that hasn't been refunded yet
+          // 只處理尚未退款的項目；已做缺貨退款的項目不回補庫存
+          const { rows: items } = await client.query(
+            `UPDATE order_items SET refund_amount = unit_price_twd * qty
+              WHERE order_id = $1 AND COALESCE(refund_amount, 0) = 0
+              RETURNING variant_id, qty, refund_amount`,
+            [id]
+          );
+          items.sort((a, b) => (a.variant_id ?? 0) - (b.variant_id ?? 0));
           for (const item of items) {
-            if (item.refund_amount === 0) {
-              const itemRefund = item.unit_price_twd * item.qty;
-              totalRefund += itemRefund;
-
-              // Update item refund_amount
-              await admin
-                .from("order_items")
-                .update({ refund_amount: itemRefund })
-                .eq("id", item.id);
-            }
+            if (!item.variant_id) continue;
+            await client.query("UPDATE product_variants SET stock = stock + $2, updated_at = now() WHERE id = $1", [item.variant_id, item.qty]);
           }
 
+          const totalRefund = items.reduce((sum, item) => sum + item.refund_amount, 0);
           if (totalRefund > 0) {
-            // Update wallet balance
-            const { data: wallet } = await admin
-              .from("wallets")
-              .select("balance_twd")
-              .eq("user_id", currentOrder.user_id)
-              .single();
-
-            if (wallet) {
-              const newBalance = wallet.balance_twd + totalRefund;
-
-              await admin
-                .from("wallets")
-                .update({
-                  balance_twd: newBalance,
-                  updated_at: new Date().toISOString(),
-                })
-                .eq("user_id", currentOrder.user_id);
-
-              // Create ledger entry
-              await admin.from("wallet_ledger").insert({
-                user_id: currentOrder.user_id,
-                type: "REFUND",
-                amount_twd: totalRefund,
-                charge_type: "ORDER_CANCEL",
-                external_ref: `ORDER_CANCEL_${id}_${Date.now()}`,
-                note: `訂單 #${id} 取消退款`
-              });
-            }
+            await client.query("UPDATE wallets SET balance_twd = balance_twd + $2, updated_at = now() WHERE user_id = $1", [
+              orders[0].user_id,
+              totalRefund,
+            ]);
+            await client.query(
+              `INSERT INTO wallet_ledger (user_id, type, amount_twd, charge_type, external_ref, note)
+               VALUES ($1, 'REFUND', $2, 'ORDER_CANCEL', $3, $4)`,
+              [orders[0].user_id, totalRefund, `ORDER_CANCEL_${id}_${Date.now()}`, `訂單 #${id} 取消退款`]
+            );
           }
-        }
+          await client.query("UPDATE orders SET status = 'CANCELLED', updated_at = now() WHERE id = $1", [id]);
+        });
       }
     }
 

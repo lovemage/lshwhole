@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { resolveUnitPrice } from "@/lib/pricing";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getSessionUser, signOut } from "@/lib/authClient";
@@ -219,37 +220,23 @@ export default function ProductDetailPage() {
     }
   }, [params.id, product, loading]);
 
+  const getUnitPrice = () =>
+    resolveUnitPrice({
+      isWholesale: permissions?.permissions.price_type === "wholesale",
+      wholesalePrice: product?.wholesale_price_twd,
+      retailPrice: product?.retail_price_twd,
+      variantPrice: currentVariant?.price,
+    });
+
+  // 有規格的商品必須選到有庫存的規格才能購買
+  const soldOut = Boolean(product?.variants?.length) && !(currentVariant && currentVariant.stock > 0);
+
   const handleAddToCart = () => {
-    if (!product) return;
+    if (!product || soldOut) return;
     if (typeof window === "undefined") return;
 
-    // 根據會員等級決定價格
-    const priceType = permissions?.permissions.price_type || 'retail';
-    let unitPrice = 0;
-    if (priceType === 'wholesale') {
-      unitPrice = (product.wholesale_price_twd ?? product.retail_price_twd) || 0;
-    } else {
-      unitPrice = product.retail_price_twd || 0;
-    }
-
-    // Override with variant price if selected
-    if (currentVariant) {
-      // Assuming variant price is retail price override. 
-      // If wholesale logic applies to variants, we might need variant wholesale price.
-      // For now, let's assume variant price overrides base retail, and we apply same ratio or just use it.
-      // If the system is simple, maybe variant price IS the price.
-      // Let's assume variant.price is the retail price.
-      if (priceType === 'wholesale') {
-        // If we don't have wholesale variant price, maybe calculate it?
-        // Or just use the ratio from main product?
-        // Let's assume variant price is retail, and wholesale is 25/35 ratio or similar?
-        // Or just use the variant price as is if user is retail, but what if wholesale?
-        // Let's just use variant price for now.
-        unitPrice = currentVariant.price;
-      } else {
-        unitPrice = currentVariant.price;
-      }
-    }
+    // 與下單 API 使用同一套計價規則
+    const unitPrice = getUnitPrice();
 
     if (unitPrice <= 0) {
       console.warn("商品價格異常，無法加入購物車");
@@ -679,7 +666,7 @@ export default function ProductDetailPage() {
                   <div>
                     <p className="text-sm text-gray-600">零售價</p>
                     <p className="text-4xl font-bold text-gray-900">
-                      NT$ {currentVariant ? currentVariant.price : product.retail_price_twd}
+                      NT$ {getUnitPrice()}
                     </p>
                   </div>
                 )}
@@ -688,7 +675,7 @@ export default function ProductDetailPage() {
                     <div>
                       <p className="text-sm text-primary">批發價</p>
                       <p className="text-4xl font-bold text-primary">
-                        NT$ {product.wholesale_price_twd ?? product.retail_price_twd}
+                        NT$ {getUnitPrice()}
                       </p>
                     </div>
                     {product.retail_price_twd && (
@@ -804,7 +791,7 @@ export default function ProductDetailPage() {
               </div>
               <button
                 onClick={handleAddToCart}
-                disabled={product.status !== 'published' || isExpired}
+                disabled={product.status !== 'published' || isExpired || soldOut}
                 className={`flex-1 font-bold py-2 px-4 rounded-lg transition-all duration-100 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 whitespace-nowrap ${isExpired
                   ? "bg-gray-400 text-white"
                   : "bg-primary text-white hover:bg-primary/90"
@@ -814,7 +801,9 @@ export default function ProductDetailPage() {
                   ? '商品未上架'
                   : isExpired
                     ? '販售結束'
-                    : '加入購物車'}
+                    : soldOut
+                      ? '已售完'
+                      : '加入購物車'}
               </button>
               {showViewCartButton && (
                 <Link

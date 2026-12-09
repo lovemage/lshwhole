@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db, UserError, withTransaction } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { getCurrentUser } from "@/lib/auth";
+import { resolveUnitPrice } from "@/lib/pricing";
 
 // 會員端：查詢訂單列表
 export async function GET(request: NextRequest) {
@@ -142,271 +143,107 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "請填寫完整的收件資訊" }, { status: 400 });
     }
 
-    // 1. 驗證商品並計算總金額
-    let totalAmount = 0;
-    const orderItems: Array<{ product_id: number; qty: number; unit_price: number; variant_id: number | null; spec_name: string | null }> = [];
-
     for (const item of items) {
-      const { product_id, qty, variant_id } = item;
-      if (!product_id || !qty || qty <= 0) {
+      const validId = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
+      if (!validId(item?.product_id) || !validId(item?.qty)) {
         return NextResponse.json({ error: "商品數量必須大於 0" }, { status: 400 });
       }
-
-      // 查詢商品資訊
-      const { data: product, error: productError } = await admin
-        .from("products")
-        .select("id, wholesale_price_twd, retail_price_twd, moq, status, is_limited_time, limited_time_end")
-        .eq("id", product_id)
-        .single();
-
-      if (productError || !product) {
-        return NextResponse.json(
-          { error: `商品 ${product_id} 不存在` },
-          { status: 400 }
-        );
+      if (item.variant_id != null && !validId(item.variant_id)) {
+        return NextResponse.json({ error: "商品規格錯誤" }, { status: 400 });
       }
+    }
 
-      if (product.status !== "published") {
-        return NextResponse.json(
-          { error: `商品 ${product_id} 未上架` },
-          { status: 400 }
+    const isWholesale = profile.tier === "wholesale" || profile.tier === "vip";
+    const externalRef = `ORDER_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+
+    // 扣庫存、扣款、建立訂單在同一個交易內，任何一步失敗都會全部還原
+    const { orderId, totalAmount, newBalance } = await withTransaction(async (client) => {
+      const { rows: wallets } = await client.query("SELECT balance_twd FROM wallets WHERE user_id = $1 FOR UPDATE", [user.id]);
+      if (!wallets[0]) throw new UserError("錢包不存在，請先儲值");
+      const balance: number = wallets[0].balance_twd;
+
+      let total = 0;
+      const lines: Array<{ productId: number; qty: number; unitPrice: number; variantId: number | null; specName: string | null }> = [];
+
+      // 固定依規格 id 順序扣庫存，避免同時下單互相鎖死
+      const sorted = [...items].sort((a, b) => (a.variant_id ?? 0) - (b.variant_id ?? 0));
+      for (const { product_id, qty, variant_id } of sorted) {
+        const { rows: products } = await client.query(
+          `SELECT COALESCE(title_zh, title_original, sku) AS title, wholesale_price_twd, retail_price_twd, moq, status,
+                  (is_limited_time AND limited_time_end < now()) AS expired,
+                  EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id) AS has_variants
+             FROM products p WHERE id = $1`,
+          [product_id]
         );
-      }
+        const product = products[0];
+        if (!product) throw new UserError(`商品 ${product_id} 不存在`);
+        if (product.status !== "published") throw new UserError(`「${product.title}」未上架`);
+        if (product.expired) throw new UserError(`「${product.title}」已結束販售`);
+        if (product.moq && qty < product.moq) throw new UserError(`「${product.title}」最小訂購量為 ${product.moq}`);
+        if (product.has_variants && !variant_id) throw new UserError(`「${product.title}」請選擇規格`);
 
-      // 檢查限時商品是否過期
-      if (product.is_limited_time && product.limited_time_end) {
-        const now = new Date();
-        const endTime = new Date(product.limited_time_end);
-        if (now > endTime) {
-          return NextResponse.json(
-            { error: `商品 ${product_id} 已結束販售` },
-            { status: 400 }
+        let variant: { name: string | null; price: number | null } | null = null;
+        if (variant_id) {
+          const { rows } = await client.query("SELECT name, price FROM product_variants WHERE id = $1 AND product_id = $2", [
+            variant_id,
+            product_id,
+          ]);
+          variant = rows[0] ?? null;
+          if (!variant) throw new UserError(`「${product.title}」的規格已變更，請重新加入購物車`);
+          const { rowCount } = await client.query(
+            "UPDATE product_variants SET stock = stock - $2, updated_at = now() WHERE id = $1 AND stock >= $2",
+            [variant_id, qty]
           );
+          if (!rowCount) throw new UserError(`「${product.title}」（規格：${variant.name || "未命名"}）庫存不足`);
         }
+
+        const unitPrice = resolveUnitPrice({
+          isWholesale,
+          wholesalePrice: product.wholesale_price_twd,
+          retailPrice: product.retail_price_twd,
+          variantPrice: variant?.price,
+        });
+        if (unitPrice <= 0) throw new UserError(`「${product.title}」價格無效`);
+
+        total += unitPrice * qty;
+        lines.push({ productId: product_id, qty, unitPrice, variantId: variant_id ?? null, specName: variant?.name ?? null });
       }
 
-      // 檢查 MOQ
-      if (product.moq && qty < product.moq) {
-        return NextResponse.json(
-          { error: `商品 ${product_id} 最小訂購量為 ${product.moq}` },
-          { status: 400 }
+      if (balance < total) throw new UserError(`餘額不足，需要 NT$${total}，目前餘額 NT$${balance}`);
+
+      const { rows: orders } = await client.query(
+        `INSERT INTO orders (user_id, status, total_twd, tracking_summary, recipient_name, recipient_phone, shipping_address)
+         VALUES ($1, 'PENDING', $2, $3, $4, $5, $6) RETURNING id`,
+        [user.id, total, note || null, recipient_name, phone, shipping_address]
+      );
+      const id: number = orders[0].id;
+      await client.query(
+        `WITH hold AS (
+           INSERT INTO wallet_holds (user_id, order_id, state, amount_total_twd) VALUES ($1, $2, 'FROZEN', $3) RETURNING id
+         ) UPDATE orders SET hold_id = (SELECT id FROM hold) WHERE id = $2`,
+        [user.id, id, total]
+      );
+      await client.query(
+        "INSERT INTO wallet_ledger (user_id, type, amount_twd, charge_type, external_ref) VALUES ($1, 'HOLD', $2, 'PRODUCT', $3)",
+        [user.id, total, externalRef]
+      );
+      await client.query("UPDATE wallets SET balance_twd = balance_twd - $2, updated_at = now() WHERE user_id = $1", [user.id, total]);
+      for (const line of lines) {
+        await client.query(
+          "INSERT INTO order_items (order_id, product_id, qty, unit_price_twd, variant_id, spec_name) VALUES ($1, $2, $3, $4, $5, $6)",
+          [id, line.productId, line.qty, line.unitPrice, line.variantId, line.specName]
         );
       }
+      await client.query("UPDATE profiles SET last_purchase_date = now() WHERE user_id = $1", [user.id]);
+      return { orderId: id, totalAmount: total, newBalance: balance - total };
+    });
 
-      // 使用批發價或零售價
-      let unitPrice = product.wholesale_price_twd || product.retail_price_twd || 0;
-      let specName = null;
-
-      // 如果有選擇變體，查詢變體價格與庫存
-      if (variant_id) {
-        const { data: variant, error: variantError } = await admin
-          .from("product_variants")
-          .select("price, stock, name")
-          .eq("id", variant_id)
-          .eq("product_id", product_id)
-          .single();
-        
-        if (variantError || !variant) {
-           return NextResponse.json(
-            { error: `變體 ${variant_id} 不存在或不屬於該商品` },
-            { status: 400 }
-          );
-        }
-        
-        // 如果變體有設定價格，使用變體價格 (目前邏輯是變體價格優先於商品價格)
-        // 這裡需要確認變體價格是否也區分批發/零售，目前 CrawlerImport 只設定了一個 price
-        // 假設 variant.price 是零售價，如果 User 是批發會員，是否要打折？
-        // 為了簡化，如果 CrawlerImport 的 variant price 是最終價格，則直接使用。
-        // 但 CrawlerImport 中 variants 的 price 預設是 retail_price_twd。
-        // 如果商品是批發價，變體價格應該也要對應批發價。
-        // 簡單起見：如果有變體價格，優先使用；但如果目前是批發模式（通常是看 user tier），可能需要邏輯調整。
-        // 這裡暫時假設 variant.price 就是最終售價。
-        // TODO: 完善變體批發價邏輯
-        if (variant.price > 0) {
-          unitPrice = variant.price;
-        }
-        
-        specName = variant.name;
-
-        // 檢查變體庫存
-        if (variant.stock < qty) {
-           return NextResponse.json(
-            { error: `商品 ${product_id} (規格: ${variant.name}) 庫存不足` },
-            { status: 400 }
-          );
-        }
-      }
-
-      if (unitPrice <= 0) {
-        return NextResponse.json(
-          { error: `商品 ${product_id} 價格無效` },
-          { status: 400 }
-        );
-      }
-
-      const itemTotal = Math.floor(unitPrice * qty);
-      totalAmount += itemTotal;
-
-      orderItems.push({
-        product_id,
-        qty,
-        unit_price: Math.floor(unitPrice),
-        variant_id: variant_id || null,
-        spec_name: specName,
-      });
-    }
-
-    if (totalAmount <= 0) {
-      return NextResponse.json({ error: "訂單金額必須大於 0" }, { status: 400 });
-    }
-
-    // 2. 使用交易鎖讀取錢包並扣款
-    const externalRef = `ORDER_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-    // 開始交易：鎖定錢包
-    const { data: wallet, error: walletError } = await admin
-      .from("wallets")
-      .select("balance_twd")
-      .eq("user_id", user.id)
-      .single();
-
-    if (walletError || !wallet) {
-      return NextResponse.json(
-        { error: "錢包不存在，請先儲值" },
-        { status: 400 }
-      );
-    }
-
-    if (wallet.balance_twd < totalAmount) {
-      return NextResponse.json(
-        { error: `餘額不足，需要 NT$${totalAmount}，目前餘額 NT$${wallet.balance_twd}` },
-        { status: 400 }
-      );
-    }
-
-    // 3. 創建 wallet_hold
-    const { data: hold, error: holdError } = await admin
-      .from("wallet_holds")
-      .insert({
-        user_id: user.id,
-        state: "FROZEN",
-        amount_total_twd: totalAmount,
-        amount_converted_twd: 0,
-        amount_released_twd: 0,
-      })
-      .select("id")
-      .single();
-
-    if (holdError || !hold) {
-      return NextResponse.json(
-        { error: "創建凍結記錄失敗" },
-        { status: 500 }
-      );
-    }
-
-    // 4. 寫入 wallet_ledger (HOLD)
-    const { error: ledgerError } = await admin
-      .from("wallet_ledger")
-      .insert({
-        user_id: user.id,
-        type: "HOLD",
-        amount_twd: totalAmount,
-        charge_type: "PRODUCT",
-        external_ref: externalRef,
-      });
-
-    if (ledgerError) {
-      return NextResponse.json(
-        { error: "創建錢包記錄失敗" },
-        { status: 500 }
-      );
-    }
-
-    // 5. 更新錢包餘額（扣除凍結金額）
-    const newBalance = wallet.balance_twd - totalAmount;
-    const { error: updateWalletError } = await admin
-      .from("wallets")
-      .update({
-        balance_twd: newBalance,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", user.id);
-
-    if (updateWalletError) {
-      return NextResponse.json(
-        { error: "更新錢包餘額失敗" },
-        { status: 500 }
-      );
-    }
-
-    // 6. 創建訂單（包含收件資訊）
-    const { data: order, error: orderError } = await admin
-      .from("orders")
-      .insert({
-        user_id: user.id,
-        status: "PENDING",
-        total_twd: totalAmount,
-        hold_id: hold.id,
-        tracking_summary: note || null,
-        recipient_name: recipient_name,
-        recipient_phone: phone,
-        shipping_address: shipping_address,
-      })
-      .select("id")
-      .single();
-
-    if (orderError || !order) {
-      console.error("創建訂單失敗:", orderError);
-      return NextResponse.json(
-        { error: "創建訂單失敗", details: orderError },
-        { status: 500 }
-      );
-    }
-
-    // 7. 更新 wallet_hold 的 order_id
-    await admin
-      .from("wallet_holds")
-      .update({ order_id: order.id })
-      .eq("id", hold.id);
-
-    // 8. 創建訂單項目
-    const orderItemsInsert = orderItems.map((item) => ({
-      order_id: order.id,
-      product_id: item.product_id,
-      qty: item.qty,
-      unit_price_twd: item.unit_price,
-      variant_id: item.variant_id,
-      spec_name: item.spec_name,
-    }));
-
-    const { error: itemsError } = await admin
-      .from("order_items")
-      .insert(orderItemsInsert);
-
-    if (itemsError) {
-      console.error("創建訂單項目失敗:", itemsError);
-      // 刪除已創建的訂單和相關記錄
-      await admin.from("orders").delete().eq("id", order.id);
-      await admin.from("wallet_holds").delete().eq("order_id", order.id);
-      await admin.from("wallet_ledger").delete().eq("external_ref", externalRef);
-      return NextResponse.json(
-        { error: "創建訂單項目失敗，請聯繫管理員" },
-        { status: 500 }
-      );
-    }
-
-    // 9. 更新會員最後購買日期
-    await admin
-      .from("profiles")
-      .update({ last_purchase_date: new Date().toISOString() })
-      .eq("user_id", user.id);
-
-    // 10. 發送訂單確認信
+    // 發送訂單確認信
     console.log("Attempting to send order confirmation email. User email:", user.email);
     if (user.email) {
       const emailResult = await sendEmail(user.email, 'order_created', {
         name: recipient_name || '會員',
-        order_id: order.id,
+        order_id: orderId,
         amount: totalAmount,
       });
       console.log("Email send result:", emailResult);
@@ -416,11 +253,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      order_id: order.id,
+      order_id: orderId,
       total_amount: totalAmount,
       new_balance: newBalance,
     });
   } catch (err) {
+    if (err instanceof UserError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("POST /api/orders error:", err);
     return NextResponse.json(
       { error: "Internal server error" },

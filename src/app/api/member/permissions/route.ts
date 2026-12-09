@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { getAgencyFee, RETAIL_MIN_BALANCE, WHOLESALE_MIN_BALANCE } from "@/lib/upgradeRules";
 
 /**
  * GET /api/member/permissions
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 根據會員等級定義權限
-    const permissions = getPermissionsByTier(profile.tier);
+    const permissions = getPermissionsByTier(profile.tier, await getAgencyFee());
     if (profile.allowed_l1_category_ids) {
       (permissions as any).allowed_l1_category_ids = profile.allowed_l1_category_ids;
     }
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
 /**
  * 根據會員等級回傳權限設定
  */
-function getPermissionsByTier(tier: string) {
+function getPermissionsByTier(tier: string, agencyFee: number) {
   const basePermissions = {
     tier,
     tier_name: getTierName(tier),
@@ -97,7 +98,7 @@ function getPermissionsByTier(tier: string) {
         upgrade_available: true,
         upgrade_target: 'retail',
         upgrade_requirements: {
-          min_wallet_balance: 1500,
+          min_wallet_balance: RETAIL_MIN_BALANCE,
           description: '儲值 1,500 元即可升級為 Retail 會員',
         },
       };
@@ -113,9 +114,9 @@ function getPermissionsByTier(tier: string) {
         upgrade_available: true,
         upgrade_target: 'wholesale',
         upgrade_requirements: {
-          min_wallet_balance: 11000, // 5000 儲值 + 6000 代理費
-          agency_fee: 6000,
-          description: '儲值 5,000 元 + 代理費 6,000 元即可升級為 Wholesale 會員',
+          min_wallet_balance: WHOLESALE_MIN_BALANCE + agencyFee,
+          agency_fee: agencyFee,
+          description: `儲值 5,000 元 + 代理費 ${agencyFee.toLocaleString("en-US")} 元即可升級為 Wholesale 會員`,
         },
         maintenance_requirements: {
           days: 45,
