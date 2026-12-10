@@ -9,7 +9,7 @@ import { useMemberPermissions } from "@/lib/memberPermissions";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
-interface Tag { id: number; name: string; slug: string; sort: number; category?: string; }
+interface Tag { id: number; name: string; slug: string; sort: number; category?: string; product_count?: number; }
 
 interface RetailProduct {
   id: number;
@@ -404,7 +404,14 @@ function ProductsPageInner() {
       categoryCode === "A2" 
         ? (!t.category || t.category === "A2") 
         : t.category === categoryCode
-    ).sort((a, b) => a.sort - b.sort);
+    ).sort((a, b) => {
+      // 品牌：有商品的排前面，商品數多的優先，其餘維持原排序
+      if (categoryCode === "A1") {
+        const diff = (b.product_count || 0) - (a.product_count || 0);
+        if (diff !== 0) return diff;
+      }
+      return a.sort - b.sort;
+    });
 
     if (filteredTags.length === 0) return null;
 
@@ -504,6 +511,7 @@ function ProductsPageInner() {
                     }`}
                     >
                     {tag.name}
+                    {isBrandSection && `(${tag.product_count || 0})`}
                     </button>
                 );
                 })}

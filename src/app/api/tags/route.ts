@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { denyNonAdmin } from "@/lib/auth";
+import { pool } from "@/lib/db";
+import { getVisibleProductIds } from "@/lib/productAccess";
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,7 +25,21 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    return NextResponse.json(data || []);
+    // 每個標籤的已上架商品數（依目前會員可瀏覽的國家計算），供前台品牌排序與顯示數量
+    const visibleIds = await getVisibleProductIds();
+    const { rows: countRows } = await pool().query(
+      `SELECT m.tag_id, COUNT(DISTINCT m.product_id)::int AS n
+         FROM product_tag_map m
+         JOIN products p ON p.id = m.product_id AND p.status = 'published'
+        WHERE ($1::bigint[] IS NULL OR m.product_id = ANY($1::bigint[]))
+        GROUP BY m.tag_id`,
+      [visibleIds]
+    );
+    const countByTag = new Map<number, number>(countRows.map((r) => [Number(r.tag_id), r.n]));
+
+    return NextResponse.json(
+      (data || []).map((t: any) => ({ ...t, product_count: countByTag.get(Number(t.id)) || 0 }))
+    );
   } catch (err) {
     console.error("GET /api/tags error:", err);
     return NextResponse.json(
