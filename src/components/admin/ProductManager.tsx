@@ -80,7 +80,7 @@ export default function ProductManager() {
     images: [] as ProductImage[],
     l1Id: null as number | null,
     l2Id: null as number | null,
-    l3Id: null as number | null,
+    l3Ids: [] as number[],
   });
   
   // Spec & Variant Management
@@ -120,15 +120,7 @@ export default function ProductManager() {
     fetchCategoryRelations();
   }, []);
 
-  useEffect(() => {
-    // 當 L1 改變時重置 L2/L3（對齊 CrawlerImport）
-    setProductEditForm((prev) => ({ ...prev, l2Id: null, l3Id: null }));
-  }, [productEditForm.l1Id]);
-
-  useEffect(() => {
-    // 當 L2 改變時重置 L3（對齊 CrawlerImport）
-    setProductEditForm((prev) => ({ ...prev, l3Id: null }));
-  }, [productEditForm.l2Id]);
+  // L1／L2 變更時由下拉選單的 onChange 重設下層分類；不用 useEffect，避免開啟編輯時清掉剛載入的分類
 
   useEffect(() => {
     setBulkCategoryL2Id(null);
@@ -606,7 +598,7 @@ export default function ProductManager() {
       images: [],
       l1Id: null,
       l2Id: null,
-      l3Id: null,
+      l3Ids: [],
     });
     setSpecs([]);
     setVariants([]);
@@ -626,7 +618,7 @@ export default function ProductManager() {
     let fetchedVariants: Variant[] = [];
     let fetchedL1Id: number | null = null;
     let fetchedL2Id: number | null = null;
-    let fetchedL3Id: number | null = null;
+    let fetchedL3Ids: number[] = [];
     let fetchedTagIds: number[] = [];
 
     try {
@@ -660,7 +652,11 @@ export default function ProductManager() {
           .filter((n: number) => !Number.isNaN(n));
         fetchedL1Id = productData.l1Id ?? null;
         fetchedL2Id = productData.l2Id ?? null;
-        fetchedL3Id = productData.l3Id ?? null;
+        fetchedL3Ids = Array.isArray(productData.l3Ids)
+          ? productData.l3Ids.map((x: any) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0)
+          : productData.l3Id
+            ? [Number(productData.l3Id)]
+            : [];
       }
     } catch (err) {
       console.error("Failed to fetch product details:", err);
@@ -685,7 +681,7 @@ export default function ProductManager() {
       images: images,
       l1Id: fetchedL1Id,
       l2Id: fetchedL2Id,
-      l3Id: fetchedL3Id,
+      l3Ids: fetchedL3Ids,
     });
     setSpecs(fetchedSpecs);
     setVariants(fetchedVariants);
@@ -858,7 +854,7 @@ export default function ProductManager() {
       status: productEditForm.status,
       images: imagesPayload,
       specs: specs,
-      category_ids: [productEditForm.l1Id, productEditForm.l2Id, productEditForm.l3Id].filter(Boolean),
+      category_ids: [productEditForm.l1Id, productEditForm.l2Id, ...productEditForm.l3Ids].filter(Boolean),
       tag_ids: selectedTagIds,
       variants: variants.map(v => ({
         name: Object.values(v.options).join(" / "),
@@ -1299,7 +1295,7 @@ export default function ProductManager() {
                   .filter(Boolean) as Category[];
                 const l1Name = productCategories.find((c) => c.level === 1)?.name || "-";
                 const l2Name = productCategories.find((c) => c.level === 2)?.name || "-";
-                const l3Name = productCategories.find((c) => c.level === 3)?.name || "-";
+                const l3Name = productCategories.filter((c) => c.level === 3).map((c) => c.name).join("、") || "-";
                 return (
                   <tr key={product.id} className="border-b border-border-light hover:bg-background-light">
                     <td className="px-4 py-3 text-sm"><input type="checkbox" checked={selectedProductIds.includes(product.id)} onChange={() => toggleSelectOne(product.id)} /></td>
@@ -1557,7 +1553,7 @@ export default function ProductManager() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-sm text-text-secondary-light">L1</label>
                   <select
@@ -1567,7 +1563,7 @@ export default function ProductManager() {
                         ...productEditForm,
                         l1Id: e.target.value ? Number(e.target.value) : null,
                         l2Id: null,
-                        l3Id: null,
+                        l3Ids: [],
                       })
                     }
                     className="mt-1 w-full rounded-lg border border-border-light bg-background-light px-3 py-2 text-sm"
@@ -1591,7 +1587,7 @@ export default function ProductManager() {
                       setProductEditForm({
                         ...productEditForm,
                         l2Id: e.target.value ? Number(e.target.value) : null,
-                        l3Id: null,
+                        l3Ids: [],
                       })
                     }
                     className="mt-1 w-full rounded-lg border border-border-light bg-background-light px-3 py-2 text-sm"
@@ -1616,38 +1612,57 @@ export default function ProductManager() {
                       ))}
                   </select>
                 </div>
-                <div>
-                  <label className="text-sm text-text-secondary-light">L3</label>
-                  <select
-                    value={productEditForm.l3Id ?? ""}
-                    onChange={(e) =>
-                      setProductEditForm({
-                        ...productEditForm,
-                        l3Id: e.target.value ? Number(e.target.value) : null,
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-border-light bg-background-light px-3 py-2 text-sm"
-                  >
-                    <option value="">未選擇</option>
-                    {categories
-                      .filter((c) => c.level === 3)
-                      .filter(
-                        (l3) =>
-                          !productEditForm.l2Id ||
-                          categoryRelations.some(
-                            (r: any) =>
-                              r.parent_category_id === productEditForm.l2Id &&
-                              r.child_category_id === l3.id
-                          )
-                      )
-                      .sort((a, b) => a.sort - b.sort)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
+              </div>
+
+              <div>
+                <label className="text-sm text-text-secondary-light">
+                  L3（可多選{productEditForm.l3Ids.length > 0 ? `，已選 ${productEditForm.l3Ids.length}` : ""}）
+                </label>
+                {(() => {
+                  const l3Options = categories
+                    .filter((c) => c.level === 3)
+                    .filter((l3) =>
+                      productEditForm.l3Ids.includes(l3.id) ||
+                      (productEditForm.l2Id !== null &&
+                        categoryRelations.some(
+                          (r: any) => r.parent_category_id === productEditForm.l2Id && r.child_category_id === l3.id
+                        ))
+                    )
+                    .sort((a, b) => a.sort - b.sort);
+                  if (!productEditForm.l2Id && l3Options.length === 0) {
+                    return <p className="mt-1 text-sm text-text-secondary-light">請先選擇 L2</p>;
+                  }
+                  if (l3Options.length === 0) {
+                    return <p className="mt-1 text-sm text-text-secondary-light">此 L2 底下沒有 L3 分類</p>;
+                  }
+                  return (
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      {l3Options.map((c) => {
+                        const checked = productEditForm.l3Ids.includes(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            aria-pressed={checked}
+                            onClick={() =>
+                              setProductEditForm((prev) => ({
+                                ...prev,
+                                l3Ids: checked ? prev.l3Ids.filter((id) => id !== c.id) : [...prev.l3Ids, c.id],
+                              }))
+                            }
+                            className={
+                              checked
+                                ? "px-3 py-1.5 rounded-lg border border-primary bg-primary text-white text-sm font-bold"
+                                : "px-3 py-1.5 rounded-lg border border-border-light bg-background-light text-sm text-text-primary-light hover:border-primary/40"
+                            }
+                          >
+                            {c.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>

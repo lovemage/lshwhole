@@ -85,7 +85,8 @@ export async function GET(
 
     const l1 = categories.find((c: any) => c.level === 1)?.id ?? null;
     const l2 = categories.find((c: any) => c.level === 2)?.id ?? null;
-    const l3 = categories.find((c: any) => c.level === 3)?.id ?? null;
+    const l3Ids: number[] = categories.filter((c: any) => c.level === 3).map((c: any) => c.id);
+    const l3 = l3Ids[0] ?? null;
 
     return NextResponse.json({
       id: (data as any).id,
@@ -109,7 +110,8 @@ export async function GET(
       l1Id: l1,
       l2Id: l2,
       l3Id: l3,
-      category_ids: [l1, l2, l3].filter(Boolean),
+      l3Ids,
+      category_ids: [l1, l2, ...l3Ids].filter(Boolean),
       tag_ids: (tags || []).map((t: any) => t.id),
     });
   } catch (err) {
