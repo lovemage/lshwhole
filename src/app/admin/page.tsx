@@ -28,6 +28,11 @@ import { getSessionUser } from "@/lib/authClient";
 function AdminDashboard() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState("dashboard");
+  // 爬蟲頁開啟過後保持掛載，切換到其他後台頁面時同步／導入仍在背景繼續
+  const [crawlerMounted, setCrawlerMounted] = useState(false);
+  useEffect(() => {
+    if (activeNav === "crawler") setCrawlerMounted(true);
+  }, [activeNav]);
   const [currentUserPermissions, setCurrentUserPermissions] = useState<string[] | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
@@ -88,7 +93,7 @@ function AdminDashboard() {
       case "spec_templates":
         return <SpecTemplateManager />;
       case "crawler":
-        return <CrawlerImport />;
+        return null; // 於下方常駐掛載
       case "products":
         return <ProductManager />;
       case "members":
@@ -149,6 +154,11 @@ function AdminDashboard() {
           )}
 
           {renderContent()}
+          {(crawlerMounted || activeNav === "crawler") && (
+            <div className={activeNav === "crawler" ? undefined : "hidden"}>
+              <CrawlerImport />
+            </div>
+          )}
         </div>
       </main>
 

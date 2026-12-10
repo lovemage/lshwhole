@@ -360,6 +360,24 @@ export default function ProductManager() {
     }
   };
 
+  const batchStripVendorCode = async () => {
+    if (selectedProductIds.length === 0) return alert("請先選擇商品");
+    if (!confirm(`將移除選取 ${selectedProductIds.length} 件商品品名中的括號數字編號，例如「（41123）」，文字括號會保留。確定執行？`)) return;
+    const res = await fetch("/api/products/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "strip_vendor_code", ids: selectedProductIds }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok) {
+      alert(`已更新 ${j?.updated ?? 0} 件商品品名`);
+      setSelectedProductIds([]);
+      fetchProducts(productPage, selectedProductL1);
+    } else {
+      alert(j?.error || "移除品名編號失敗");
+    }
+  };
+
   const batchDelete = async () => {
     if (selectedProductIds.length === 0) return alert("請先選擇商品");
     if (!confirm(`確定刪除選取的 ${selectedProductIds.length} 件商品？`)) return;
@@ -968,6 +986,7 @@ export default function ProductManager() {
         </button>
         <button onClick={() => batchUpdateStatus('published')} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700">批量上架</button>
         <button onClick={() => batchUpdateStatus('draft')} className="px-3 py-2 rounded-lg bg-amber-500 text-white text-sm hover:bg-amber-600">批量下架</button>
+        <button onClick={batchStripVendorCode} className="px-3 py-2 rounded-lg bg-sky-600 text-white text-sm hover:bg-sky-700">移除品名編號</button>
         <button onClick={batchDelete} className="px-3 py-2 rounded-lg bg-amber-500 text-white text-sm hover:bg-amber-600">批量刪除</button>
       </div>
 

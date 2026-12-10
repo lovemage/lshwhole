@@ -18,7 +18,10 @@ export async function GET(
     let userTier: "retail" | "wholesale" | "vip" | null = null;
     const user = await getCurrentUser();
 
-    if (user) {
+    if (user?.isAdmin) {
+      // 管理員預覽前台商品，不受會員等級限制
+      userTier = "vip";
+    } else if (user) {
       try {
 
         const { data: profile, error: profileErr } = await admin

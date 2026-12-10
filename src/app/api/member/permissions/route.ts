@@ -28,11 +28,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "找不到會員資料" }, { status: 404 });
     }
 
-    if ((profile as any).account_status === "LOCKED") {
+    // 管理員不受會員等級限制，以 VIP 權限預覽前台（檢查上架商品圖片、價格）
+    if (user.isAdmin) profile.tier = "vip";
+
+    if (!user.isAdmin && (profile as any).account_status === "LOCKED") {
       return NextResponse.json({ error: "帳號已被鎖定，請聯繫管理員" }, { status: 403 });
     }
 
-    if (!(profile as any).login_enabled) {
+    if (!user.isAdmin && !(profile as any).login_enabled) {
       return NextResponse.json({ error: "系統無偵測到每月訂單，請聯繫管理員" }, { status: 403 });
     }
 

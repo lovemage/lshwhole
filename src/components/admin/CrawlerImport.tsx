@@ -171,6 +171,17 @@ export default function CrawlerImport() {
   const [importLoadingMessage, setImportLoadingMessage] = useState<string>("");
   const [importLoadingMode, setImportLoadingMode] = useState<"sync" | "import" | null>(null);
   const [currentSyncTargetUrl, setCurrentSyncTargetUrl] = useState("");
+
+  // 背景同步／導入期間，關閉或重新整理視窗前提醒（離開頁面會中斷）
+  useEffect(() => {
+    if (!importLoading) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [importLoading]);
   const [importSession, setImportSession] = useState<DosoImportSessionProgress | null>(null);
   const [importSessions, setImportSessions] = useState<DosoImportSessionProgress[]>([]);
   const [refreshingSessions, setRefreshingSessions] = useState(false);
@@ -2971,7 +2982,21 @@ export default function CrawlerImport() {
         </div>
       )}
 
-      {(importLoading || batchPublishing || publishing) && (
+      {/* 同步／導入改為右下角狀態列，不鎖畫面；可切換到其他後台頁面，但關閉或重新整理視窗會中斷 */}
+      {importLoading && !batchPublishing && !publishing && (
+        <div className="fixed bottom-4 right-4 z-[60] w-[min(92vw,380px)] rounded-xl border border-border-light bg-card-light p-4 shadow-lg space-y-1">
+          <div className="flex items-center gap-2 text-sm font-bold text-text-primary-light">
+            <span className="material-symbols-outlined animate-spin text-base text-primary">progress_activity</span>
+            {importLoadingMode === "sync" ? "背景同步中" : importLoadingMode === "import" ? "背景導入中" : "背景處理中"}
+          </div>
+          <div className="text-xs text-text-secondary-light break-all">
+            {importLoadingMessage || (importLoadingMode === "import" ? "正在導入中..." : `正在同步中:${currentSyncTargetUrl || importSession?.target_url || dosoTargetUrl.trim() || "-"}`)}
+          </div>
+          <div className="text-xs text-amber-700">可切換其他後台頁面；請勿關閉或重新整理視窗</div>
+        </div>
+      )}
+
+      {(batchPublishing || publishing) && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4">
           <div className="w-full max-w-md rounded-xl border border-border-light bg-card-light p-5 text-center space-y-3">
             <div className="text-lg font-bold text-text-primary-light">

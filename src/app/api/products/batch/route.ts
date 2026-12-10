@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { denyNonAdmin } from "@/lib/auth";
+import { stripVendorCode } from "@/lib/productTitle";
 
 interface TemplateSpec {
   name: string;
@@ -138,6 +139,21 @@ export async function POST(request: NextRequest) {
         .in("id", ids);
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
       return NextResponse.json({ success: true });
+    }
+
+    if (action === "strip_vendor_code") {
+      const { data: rows, error } = await admin.from("products").select("id, title_zh").in("id", ids);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      let updated = 0;
+      for (const row of (rows || []) as Array<{ id: number; title_zh: string | null }>) {
+        if (!row.title_zh) continue;
+        const next = stripVendorCode(row.title_zh);
+        if (!next || next === row.title_zh) continue;
+        const { error: upErr } = await admin.from("products").update({ title_zh: next }).eq("id", row.id);
+        if (upErr) return NextResponse.json({ error: upErr.message, updated }, { status: 400 });
+        updated++;
+      }
+      return NextResponse.json({ success: true, updated });
     }
 
     if (action === "delete") {

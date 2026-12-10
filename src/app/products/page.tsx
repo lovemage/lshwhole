@@ -519,11 +519,42 @@ function ProductsPageInner() {
 
   const cannotViewProducts = !permissionsLoading && (!permissions || permissions.tier === 'guest' || !permissions.permissions.can_view_products);
 
+  // 已登入但等級不足（guest）時顯示升級提示，不導回登入頁，避免登入後又被踢回登入頁的循環
+  const isLoggedOut = !permissionsLoading && !permissions && !permissionsError;
+
   useEffect(() => {
-    if (cannotViewProducts) {
+    if (isLoggedOut) {
       router.replace(`/login?next=${encodeURIComponent('/products')}`);
     }
-  }, [cannotViewProducts, router]);
+  }, [isLoggedOut, router]);
+
+  if (cannotViewProducts && !isLoggedOut) {
+    return (
+      <div style={{ backgroundColor: "#fffdf5" }} className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden font-sans">
+        <Header />
+        <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8 text-center space-y-4">
+            <h1 className="text-2xl font-bold text-gray-900">
+              {permissionsError ? "無法載入會員權限" : "升級為 Retail 會員即可瀏覽全部商品"}
+            </h1>
+            <p className="text-gray-600">
+              {permissionsError
+                ? permissionsError
+                : permissions?.permissions.upgrade_requirements?.description
+                  ? String(permissions.permissions.upgrade_requirements.description)
+                  : "目前帳號為 Guest 會員，請至會員中心辦理升級。"}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <Link href="/member" className="px-6 py-3 bg-primary text-white rounded-xl font-bold hover:bg-primary/90">前往會員中心</Link>
+              <Link href="/hot-products" className="px-6 py-3 bg-gray-100 text-gray-800 rounded-xl font-bold hover:bg-gray-200">瀏覽熱銷商品</Link>
+              <Link href="/" className="px-6 py-3 text-primary font-bold">返回首頁</Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   if (cannotViewProducts) {
     return (

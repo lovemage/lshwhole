@@ -102,13 +102,16 @@ export default function ProductDetailPage() {
   // 會員權限
   const { loading: permissionsLoading, error: permissionsError, data: permissions } = useMemberPermissions();
   const canViewProduct = !!permissions && permissions.permissions.can_view_products && permissions.tier !== "guest";
+  // 已登入但等級不足（guest）時不導回登入頁，避免登入後又被踢回登入頁的循環
+  const isLoggedOut = !permissionsLoading && !permissions && !permissionsError;
+  const needsUpgrade = !!permissions && !canViewProduct;
 
   useEffect(() => {
-    if (!permissionsLoading && !canViewProduct) {
+    if (isLoggedOut) {
       const next = `/products/${params.id}`;
       router.replace(`/login?next=${encodeURIComponent(next)}`);
     }
-  }, [permissionsLoading, canViewProduct, router, params.id]);
+  }, [isLoggedOut, router, params.id]);
 
   useEffect(() => {
     const fetchAuthAndWallet = async () => {
@@ -137,7 +140,13 @@ export default function ProductDetailPage() {
       if (permissionsLoading) return;
       if (!canViewProduct) {
         setLoading(false);
-        setError("請註冊或登入會員後查看商品");
+        setError(
+          permissionsError
+            ? permissionsError
+            : permissions
+              ? "Guest 會員需儲值升級為 Retail 會員後才能瀏覽商品，請至會員中心辦理升級"
+              : "請註冊或登入會員後查看商品"
+        );
         return;
       }
 
@@ -164,7 +173,7 @@ export default function ProductDetailPage() {
     };
 
     fetchProduct();
-  }, [params.id, permissionsLoading, canViewProduct]);
+  }, [params.id, permissionsLoading, canViewProduct, permissions, permissionsError]);
 
   // Initialize default options
   useEffect(() => {
@@ -451,6 +460,11 @@ export default function ProductDetailPage() {
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
           <div className="flex flex-col items-center justify-center min-h-96 gap-4">
             <p className="text-red-600 text-lg font-medium">{error || '商品不存在'}</p>
+            {needsUpgrade && (
+              <Link href="/member" className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors">
+                前往會員中心升級
+              </Link>
+            )}
             <Link href="/products" className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors">
               返回商品列表
             </Link>
