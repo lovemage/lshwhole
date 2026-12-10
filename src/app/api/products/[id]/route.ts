@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { denyNonAdmin, getCurrentUser } from "@/lib/auth";
 import { getVisibleProductIds } from "@/lib/productAccess";
+import { absolutizeDescHtml } from "@/lib/productDescription";
 
  const ensureHttps = (url: string) => (url ? url.replace(/^http:/, "https:") : url);
 const isMissingVariantNameColumnError = (error: { code?: string; message?: string } | null | undefined) =>
@@ -70,7 +71,7 @@ export async function GET(
     const { data: product, error } = await admin
       .from("products")
       .select(
-        "id, sku, title_zh, title_original, desc_zh, desc_original, retail_price_twd, wholesale_price_twd, status, created_at, updated_at, specs"
+        "id, sku, title_zh, title_original, desc_zh, desc_original, retail_price_twd, wholesale_price_twd, status, created_at, updated_at, specs, original_url"
       )
       .eq("id", productId)
       .single();
@@ -124,8 +125,8 @@ export async function GET(
       sku: product.sku,
       title_zh: product.title_zh,
       title_original: product.title_original,
-      desc_zh: product.desc_zh,
-      desc_original: product.desc_original,
+      desc_zh: absolutizeDescHtml(product.desc_zh, product.original_url),
+      desc_original: absolutizeDescHtml(product.desc_original, product.original_url),
       retail_price_twd: product.retail_price_twd,
       wholesale_price_twd: isWholesaleTier ? product.wholesale_price_twd : null,
       status: product.status,

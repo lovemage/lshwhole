@@ -131,7 +131,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     
     // Extract images from body if present
-    const { images, tag_ids, category_ids, ...productData } = body;
+    // variants 存在 product_variants 表，不能直接寫進 products
+    const { images, tag_ids, category_ids, variants, ...productData } = body;
 
     const { data, error } = await admin
       .from("products")
@@ -149,7 +150,9 @@ export async function POST(request: NextRequest) {
       const imageInserts = images.map((img: any) => ({
         product_id: newProduct.id,
         url: img.url,
-        sort: img.sort || 0
+        sort: img.sort || 0,
+        is_product: img.is_product ?? true,
+        is_description: img.is_description ?? false,
       }));
 
       const { error: imgError } = await admin
@@ -159,6 +162,22 @@ export async function POST(request: NextRequest) {
       if (imgError) {
         console.error("Error inserting images:", imgError);
         // Continue anyway, product is created
+      }
+    }
+
+    // Insert variants if present
+    if (Array.isArray(variants) && variants.length > 0) {
+      const variantInserts = variants.map((v: any) => ({
+        product_id: newProduct.id,
+        name: v.name,
+        options: v.options,
+        price: v.price,
+        stock: v.stock,
+        sku: v.sku,
+      }));
+      const { error: vErr } = await admin.from("product_variants").insert(variantInserts);
+      if (vErr) {
+        console.error("Error inserting variants:", vErr);
       }
     }
 

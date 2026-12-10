@@ -1684,17 +1684,45 @@ const scrapeToyboxDetail = async (page: any, detailUrl: string) => {
         "")
         .trim();
 
-    const descNode =
-      document.querySelector("#prdDetail") ||
-      document.querySelector("#productDetail") ||
-      document.querySelector(".MS_product_detail") ||
-      document.querySelector(".detail");
+    const readImage = (img: HTMLImageElement) => {
+      const raw =
+        img.getAttribute("src") ||
+        img.getAttribute("data-src") ||
+        img.getAttribute("data-original") ||
+        img.getAttribute("ec-data-src") ||
+        "";
+      try {
+        return raw ? new URL(raw, location.href).toString() : "";
+      } catch {
+        return "";
+      }
+    };
 
-    const description = (descNode?.textContent || "").trim();
-    const images = Array.from(
-      document.querySelectorAll('#objImg img, .productimg img, #prdDetail img, #productDetail img, img[src*="shopimages"]')
+    // 描述區：Toybox 放在 .prd-detail（與 #productDetail 同層），圖片多在外部網域 toytop.godohosting.com
+    // .detail-common-info 是全站共用公告圖，不屬於商品描述
+    const descRoots = Array.from(
+      document.querySelectorAll<HTMLElement>("#prdDetail, .prd-detail, .MS_product_detail")
+    );
+    const isCommonInfo = (el: Element) => Boolean(el.closest(".detail-common-info"));
+    const descriptionImages = descRoots
+      .flatMap((root) => Array.from(root.querySelectorAll<HTMLImageElement>("img")))
+      .filter((img) => !isCommonInfo(img))
+      .map(readImage)
+      .filter(Boolean);
+    const description = descRoots
+      .map((root) => {
+        const clone = root.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll(".detail-common-info, script, style").forEach((el) => el.remove());
+        return (clone.textContent || "").replace(/\s+/g, " ").trim();
+      })
+      .filter(Boolean)
+      .join("\n");
+
+    // 主圖：商品縮圖區（不含相關商品列表的 shopimages）
+    const mainImages = Array.from(
+      document.querySelectorAll<HTMLImageElement>("#productDetail .thumb img, #objImg img, .productimg img, img.detail_image")
     )
-      .map((img) => (img as HTMLImageElement).src)
+      .map(readImage)
       .filter(Boolean);
 
     const consumerPriceText =
@@ -1719,7 +1747,8 @@ const scrapeToyboxDetail = async (page: any, detailUrl: string) => {
     return {
       title,
       description,
-      images: Array.from(new Set(images)),
+      images: Array.from(new Set(mainImages)),
+      descriptionImages: Array.from(new Set(descriptionImages)).filter((url) => !mainImages.includes(url)),
       consumerPriceText,
       sellPriceText,
       breadcrumb,
@@ -1805,7 +1834,8 @@ const scrapeKidsVillageDetail = async (page: any, detailUrl: string) => {
       title,
       brand: brandRow?.td || "",
       price_krw: typeof price === "number" && Number.isFinite(price) && price > 0 ? price : null,
-      images: Array.from(new Set([...mainImages, ...descriptionImages])),
+      images: Array.from(new Set(mainImages)),
+      descriptionImages: Array.from(new Set(descriptionImages)).filter((url) => !mainImages.includes(url)),
       description: descriptionText,
       descriptionHtml,
     };
@@ -2002,6 +2032,7 @@ const runToyboxImportPreview = async (
         let title = row.title || code;
         let description = "";
         let images: string[] = row.image ? [row.image] : [];
+        let descriptionImages: string[] = [];
         let wholesalePriceKRW = row.wholesalePriceKRW;
         let sourceCategoryName: string | null = null;
 
@@ -2010,6 +2041,7 @@ const runToyboxImportPreview = async (
           title = detail.title || title;
           description = detail.description || "";
           images = detail.images.length > 0 ? detail.images : images;
+          descriptionImages = detail.descriptionImages;
           const sellPrice = parseWonNumber(detail.sellPriceText);
           wholesalePriceKRW = sellPrice || wholesalePriceKRW;
           const categoryTrail = detail.breadcrumb
@@ -2026,6 +2058,7 @@ const runToyboxImportPreview = async (
           description,
           url: row.detailUrl,
           images,
+          descriptionImages,
           wholesalePriceTWD: wonToTwd(wholesalePriceKRW),
           sourceDirectoryUrl: target,
           sourceCategoryId: row.sourceCategoryId,
@@ -2087,13 +2120,16 @@ const runKidsVillageImportPreview = async (
           let titleValue = row.title || code;
           let description = "";
           let images: string[] = row.image ? [row.image] : [];
+          let descriptionImages: string[] = [];
           let wholesalePriceTWD: number | null | undefined = undefined;
 
           if (includeDetails) {
             const detail = await scrapeKidsVillageDetail(page, row.detailUrl);
             titleValue = detail.title || titleValue;
-            description = detail.descriptionHtml || detail.description || "";
+            // 只取純文字描述；原始 HTML 內的 <img src="/data/item/..."> 是相對路徑，放到本站會破圖
+            description = detail.description || "";
             images = detail.images.length > 0 ? detail.images : images;
+            descriptionImages = detail.descriptionImages;
             const priceTwd = wonToTwd(detail.price_krw);
             wholesalePriceTWD = priceTwd;
           }
@@ -2104,6 +2140,7 @@ const runKidsVillageImportPreview = async (
             description,
             url: row.detailUrl,
             images,
+            descriptionImages,
             wholesalePriceTWD,
             sourceDirectoryUrl: target,
             sourceCategoryId: row.sourceCategoryId,

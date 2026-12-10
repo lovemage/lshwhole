@@ -22,7 +22,10 @@ export async function GET(request: NextRequest) {
     let userTier: "retail" | "wholesale" | "vip" | null = null;
     const user = await getCurrentUser();
 
-    if (user) {
+    if (user?.isAdmin) {
+      // 管理員以 VIP 權限預覽前台，與 /api/member/permissions 一致
+      userTier = "vip";
+    } else if (user) {
       try {
 
         const { data: profile, error: profileErr } = await admin
