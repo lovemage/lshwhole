@@ -1,3 +1,16 @@
+const FONT_STACK = [
+  "var(--font-chiron-goround-tc)",
+  "PingFang TC",
+  "Noto Sans TC",
+  "Microsoft JhengHei",
+  "-apple-system",
+  "BlinkMacSystemFont",
+  "Segoe UI",
+  "Helvetica Neue",
+  "Arial",
+  "sans-serif",
+];
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
@@ -22,17 +35,8 @@ module.exports = {
         danger: "#E53E3E",
       },
       fontFamily: {
-        display: [
-          "PingFang TC",
-          "Noto Sans TC",
-          "Microsoft JhengHei",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "Helvetica Neue",
-          "Arial",
-          "sans-serif",
-        ],
+        sans: FONT_STACK,
+        display: FONT_STACK,
       },
     },
   },

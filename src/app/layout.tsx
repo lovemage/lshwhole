@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Noto_Sans_TC } from "next/font/google";
+import { Chiron_GoRound_TC } from "next/font/google";
 import "./globals.css";
 
-const notoSansTC = Noto_Sans_TC({
+// 可變字重字型；中文字會依 unicode-range 分段，只下載頁面用到的部分，因此不預先載入
+const chironGoRoundTC = Chiron_GoRound_TC({
   subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
-  variable: "--font-noto-sans-tc",
+  variable: "--font-chiron-goround-tc",
   display: "swap",
-  preload: false, // Disable preload for CJK fonts to avoid large initial payload if needed, or keep true
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -21,14 +21,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-Hant" className={`light ${notoSansTC.variable}`}>
+    <html lang="zh-Hant" className={`light ${chironGoRoundTC.variable}`}>
       <head>
         <link
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block"
           rel="stylesheet"
         />
       </head>
-      <body className={notoSansTC.className}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

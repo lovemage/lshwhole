@@ -1011,6 +1011,88 @@ export default function ProductManager({ productSearch, setProductSearch, search
   }));
   const filteredBulkTags = tags.filter((t) => String(t.category || "") === bulkTagCategory);
 
+  // 商品清單上方與下方共用的分頁列
+  const renderPagination = () => {
+    if (productTotal <= pageSize) return null;
+    const totalPages = Math.max(1, Math.ceil(productTotal / pageSize));
+    const goTo = (page: number) => {
+      const target = Math.min(Math.max(page, 0), totalPages - 1);
+      if (target !== productPage) fetchProducts(target, selectedProductL1);
+    };
+    // 頁碼視窗：第一頁、最後一頁，加上目前頁前後各 3 頁，中間以「…」省略
+    const windowStart = Math.max(0, productPage - 3);
+    const windowEnd = Math.min(totalPages - 1, productPage + 3);
+    const pages: Array<number | "gap-start" | "gap-end"> = [];
+    if (windowStart > 0) {
+      pages.push(0);
+      if (windowStart > 1) pages.push("gap-start");
+    }
+    for (let i = windowStart; i <= windowEnd; i += 1) pages.push(i);
+    if (windowEnd < totalPages - 1) {
+      if (windowEnd < totalPages - 2) pages.push("gap-end");
+      pages.push(totalPages - 1);
+    }
+    const navBtn = "px-3 py-1 rounded-lg border border-border-light text-sm hover:bg-background-light disabled:opacity-50 disabled:hover:bg-transparent";
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-text-secondary-light">
+          共 {productTotal} 件商品，目前第 {productPage + 1} 頁 / 共 {totalPages} 頁
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button onClick={() => goTo(0)} disabled={productPage === 0} className={navBtn}>第一頁</button>
+          <button onClick={() => goTo(productPage - 1)} disabled={productPage === 0} className={navBtn}>上一頁</button>
+          {pages.map((p) =>
+            typeof p === "number" ? (
+              <button
+                key={p}
+                onClick={() => goTo(p)}
+                aria-current={p === productPage ? "page" : undefined}
+                className={
+                  p === productPage
+                    ? "min-w-9 px-2 py-1 rounded-lg border border-primary bg-primary text-white text-sm font-bold"
+                    : "min-w-9 px-2 py-1 rounded-lg border border-border-light text-sm hover:bg-background-light"
+                }
+              >
+                {p + 1}
+              </button>
+            ) : (
+              <span key={p} className="px-1 text-sm text-text-secondary-light">…</span>
+            )
+          )}
+          <button onClick={() => goTo(productPage + 1)} disabled={productPage >= totalPages - 1} className={navBtn}>下一頁</button>
+          <button onClick={() => goTo(totalPages - 1)} disabled={productPage >= totalPages - 1} className={navBtn}>最後一頁</button>
+          <form
+            noValidate
+            className="flex items-center gap-1 ml-2 text-sm text-text-secondary-light"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const input = e.currentTarget.elements.namedItem("jump") as HTMLInputElement | null;
+              const n = Number(input?.value);
+              if (!input || !Number.isInteger(n) || n < 1) return;
+              // 超過最後一頁時前往最後一頁
+              goTo(n - 1);
+              input.value = "";
+              input.blur();
+            }}
+          >
+            跳至
+            <input
+              name="jump"
+              aria-label={`跳至頁碼，共 ${totalPages} 頁`}
+              placeholder={String(productPage + 1)}
+              type="number"
+              min={1}
+              max={totalPages}
+              className="w-16 px-2 py-1 rounded-lg border border-border-light bg-transparent text-sm text-center"
+            />
+            頁
+            <button type="submit" className={`${navBtn} ml-1 text-text-primary-light`}>前往</button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="py-6 space-y-6">
       {/* L1 分類分頁標籤 */}
@@ -1055,10 +1137,7 @@ export default function ProductManager({ productSearch, setProductSearch, search
           type="text"
           placeholder="搜尋商品代碼或名稱..."
           value={productSearch}
-          onChange={(e) => {
-            setProductSearch(e.target.value);
-            setProductPage(0);
-          }}
+          onChange={(e) => setProductSearch(e.target.value)}
           onKeyDown={(e) => {
             // 中文輸入法選字時的 Enter 不送出搜尋
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -1351,6 +1430,8 @@ export default function ProductManager({ productSearch, setProductSearch, search
           </div>}
         </div>
       </div>
+
+      {renderPagination()}
 
       {/* 商品表格 */}
       <div className="rounded-xl border border-border-light bg-card-light overflow-hidden">
@@ -2077,78 +2158,7 @@ export default function ProductManager({ productSearch, setProductSearch, search
         </div>
       )}
 
-      {/* 分頁 */}
-      {productTotal > pageSize && (() => {
-        const totalPages = Math.max(1, Math.ceil(productTotal / pageSize));
-        const goTo = (page: number) => {
-          const target = Math.min(Math.max(page, 0), totalPages - 1);
-          if (target !== productPage) fetchProducts(target, selectedProductL1);
-        };
-        // 頁碼視窗：第一頁、最後一頁，加上目前頁前後各 3 頁，中間以「…」省略
-        const windowStart = Math.max(0, productPage - 3);
-        const windowEnd = Math.min(totalPages - 1, productPage + 3);
-        const pages: Array<number | "gap-start" | "gap-end"> = [];
-        if (windowStart > 0) {
-          pages.push(0);
-          if (windowStart > 1) pages.push("gap-start");
-        }
-        for (let i = windowStart; i <= windowEnd; i += 1) pages.push(i);
-        if (windowEnd < totalPages - 1) {
-          if (windowEnd < totalPages - 2) pages.push("gap-end");
-          pages.push(totalPages - 1);
-        }
-        const navBtn = "px-3 py-1 rounded-lg border border-border-light text-sm hover:bg-background-light disabled:opacity-50 disabled:hover:bg-transparent";
-        return (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-text-secondary-light">
-              共 {productTotal} 件商品，目前第 {productPage + 1} 頁 / 共 {totalPages} 頁
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button onClick={() => goTo(0)} disabled={productPage === 0} className={navBtn}>第一頁</button>
-              <button onClick={() => goTo(productPage - 1)} disabled={productPage === 0} className={navBtn}>上一頁</button>
-              {pages.map((p) =>
-                typeof p === "number" ? (
-                  <button
-                    key={p}
-                    onClick={() => goTo(p)}
-                    aria-current={p === productPage ? "page" : undefined}
-                    className={
-                      p === productPage
-                        ? "min-w-9 px-2 py-1 rounded-lg border border-primary bg-primary text-white text-sm font-bold"
-                        : "min-w-9 px-2 py-1 rounded-lg border border-border-light text-sm hover:bg-background-light"
-                    }
-                  >
-                    {p + 1}
-                  </button>
-                ) : (
-                  <span key={p} className="px-1 text-sm text-text-secondary-light">…</span>
-                )
-              )}
-              <button onClick={() => goTo(productPage + 1)} disabled={productPage >= totalPages - 1} className={navBtn}>下一頁</button>
-              <button onClick={() => goTo(totalPages - 1)} disabled={productPage >= totalPages - 1} className={navBtn}>最後一頁</button>
-              <form
-                className="flex items-center gap-1 ml-2 text-sm text-text-secondary-light"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const input = e.currentTarget.elements.namedItem("jump") as HTMLInputElement | null;
-                  const n = Number(input?.value);
-                  if (Number.isInteger(n) && n >= 1) goTo(n - 1);
-                }}
-              >
-                跳至
-                <input
-                  name="jump"
-                  type="number"
-                  min={1}
-                  max={totalPages}
-                  className="w-16 px-2 py-1 rounded-lg border border-border-light bg-transparent text-sm text-center"
-                />
-                頁
-              </form>
-            </div>
-          </div>
-        );
-      })()}
+      {renderPagination()}
     </div>
   );
 }
