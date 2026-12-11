@@ -62,15 +62,3 @@ export const MOBILE_MAIN_NAV = [
   { id: "trades", label: "交易", icon: "shopping_cart", groupTitle: "訂單及會員" },
   { id: "system", label: "系統", icon: "settings", groupTitle: "系統設置" },
 ] as const;
-
-export interface DashboardStats {
-  label: string;
-  value: string;
-  change: string;
-  changeType: "positive" | "negative";
-}
-
-export interface CategoryStat {
-  name: string;
-  percentage: number;
-}
