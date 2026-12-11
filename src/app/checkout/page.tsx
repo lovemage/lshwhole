@@ -7,6 +7,17 @@ import { getSessionUser } from "@/lib/authClient";
 import { useMemberPermissions } from "@/lib/memberPermissions";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import {
+  buildCvsMapUrl,
+  CVS_MESSAGE_TYPE,
+  CVS_SAME_TAB_KEY,
+  CVS_STORE_STORAGE_KEY,
+  CheckoutShippingMethod,
+  CvsStore,
+  formatCvsAddress,
+  parseCvsStore,
+  shippingMethodLabel,
+} from "@/lib/shipping";
 
 interface CartItem {
   id: string;
@@ -43,6 +54,9 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<{ email: string | null } | null>(null);
+  const [shippingMethod, setShippingMethod] = useState<CheckoutShippingMethod>("HOME");
+  const [cvsStore, setCvsStore] = useState<CvsStore | null>(null);
+  const [domesticRates, setDomesticRates] = useState<Record<string, number>>({});
 
   // 會員權限
   const { loading: permissionsLoading, error: permissionsError, data: permissions } = useMemberPermissions();
@@ -57,6 +71,56 @@ export default function CheckoutPage() {
     expiryDate: "",
     cvv: "",
   });
+
+  // 7-11 電子地圖選完門市：新視窗以 postMessage 回傳，或暫存在 localStorage（同分頁／opener 被清掉時）
+  useEffect(() => {
+    const applyStore = (raw: unknown) => {
+      const store = parseCvsStore(raw as CvsStore);
+      if (!store) return;
+      setCvsStore(store);
+      setShippingMethod("CVS");
+    };
+    const takeStored = () => {
+      try {
+        const raw = window.localStorage.getItem(CVS_STORE_STORAGE_KEY);
+        if (!raw) return;
+        window.localStorage.removeItem(CVS_STORE_STORAGE_KEY);
+        applyStore(JSON.parse(raw));
+      } catch {
+        // ignore
+      }
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data?.type === CVS_MESSAGE_TYPE) applyStore(e.data.store);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CVS_STORE_STORAGE_KEY && e.newValue) takeStored();
+    };
+    takeStored();
+    window.addEventListener("message", onMessage);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/shipping-rates")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((rates) => setDomesticRates(rates || {}))
+      .catch(() => {});
+  }, []);
+
+  const openCvsMap = () => {
+    const mapUrl = buildCvsMapUrl(`${window.location.origin}/api/cvs-map/callback`);
+    const popup = window.open(mapUrl, "lsx_cvs_map", "width=1000,height=720");
+    if (!popup) {
+      // 瀏覽器擋彈出視窗：改在同分頁開啟，選完後導回結帳頁
+      window.sessionStorage.setItem(CVS_SAME_TAB_KEY, "1");
+      window.location.href = mapUrl;
+    }
+  };
 
   useEffect(() => {
     const items = loadCartFromStorage();
@@ -94,9 +158,19 @@ export default function CheckoutPage() {
   }, []);
 
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const shipping = 0;
-  const tax = Math.floor(subtotal * 0.05);
-  const total = Math.floor(subtotal + shipping + tax);
+  // 運費於商品抵台後依重量與物流方式另計，下單時只扣商品金額
+  const total = Math.floor(subtotal);
+  const homeRates = [domesticRates.rate_dom_post, domesticRates.rate_dom_blackcat, domesticRates.rate_dom_hsinchu].filter(
+    (r): r is number => typeof r === "number" && r > 0
+  );
+  const domesticRateText =
+    shippingMethod === "CVS"
+      ? domesticRates.rate_dom_cvs
+        ? `NT$${domesticRates.rate_dom_cvs} / 箱`
+        : ""
+      : homeRates.length
+        ? `NT$${Math.min(...homeRates)} 起 / 箱`
+        : "";
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -108,6 +182,10 @@ export default function CheckoutPage() {
     setError(null);
 
     if (step === "shipping") {
+      if (shippingMethod === "CVS" && !cvsStore) {
+        setError("請先選擇 7-11 取貨門市");
+        return;
+      }
       setStep("payment");
     } else if (step === "payment") {
       setStep("review");
@@ -150,7 +228,13 @@ export default function CheckoutPage() {
 
       // 驗證收件資訊
       const recipientName = formData.firstName.trim();
-      const shippingAddress = formData.address.trim();
+      const shippingAddress = shippingMethod === "CVS" && cvsStore ? formatCvsAddress(cvsStore) : formData.address.trim();
+
+      if (shippingMethod === "CVS" && !cvsStore) {
+        setError("請先選擇 7-11 取貨門市");
+        setIsSubmitting(false);
+        return;
+      }
 
       if (!recipientName || !formData.phone || !shippingAddress) {
         setError("請填寫完整的收件資訊");
@@ -175,6 +259,8 @@ export default function CheckoutPage() {
           recipient_name: recipientName,
           shipping_address: shippingAddress,
           phone: formData.phone,
+          shipping_method: shippingMethod,
+          cvs_store: shippingMethod === "CVS" ? cvsStore : null,
           note: "",
         }),
       });
@@ -297,19 +383,90 @@ export default function CheckoutPage() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      收件地址 <span className="text-red-500">*</span>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      物流方式 <span className="text-red-500">*</span>
                     </label>
-                    <textarea
-                      name="address"
-                      value={formData.address}
-                      onChange={handleInputChange}
-                      placeholder="請輸入完整的收件地址（例如：台北市信義區信義路五段7號）"
-                      required
-                      rows={3}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
-                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(["CVS", "HOME"] as const).map((method) => {
+                        const rate =
+                          method === "CVS"
+                            ? domesticRates.rate_dom_cvs
+                              ? `NT$${domesticRates.rate_dom_cvs} / 箱`
+                              : ""
+                            : homeRates.length
+                              ? `NT$${Math.min(...homeRates)} 起 / 箱`
+                              : "";
+                        const active = shippingMethod === method;
+                        return (
+                          <button
+                            key={method}
+                            type="button"
+                            onClick={() => {
+                              setShippingMethod(method);
+                              setError(null);
+                            }}
+                            aria-pressed={active}
+                            className={`text-left px-4 py-3 rounded-lg border transition-colors ${
+                              active ? "bg-primary/10 border-primary text-gray-900" : "bg-white border-gray-300 text-gray-700 hover:border-gray-400"
+                            }`}
+                          >
+                            <span className={`block ${active ? "font-bold" : "font-medium"}`}>{shippingMethodLabel(method)}</span>
+                            <span className="block text-xs text-gray-500 mt-0.5">
+                              {method === "CVS" ? "至 7-11 門市取貨" : "郵局／黑貓／新竹貨運，由我們安排"}
+                              {rate && `・國內運費 ${rate}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">
+                      運費於商品抵達台灣後，依實際重量（國際運費）與箱數（國內運費）計算，另行通知支付。
+                    </p>
                   </div>
+
+                  {shippingMethod === "CVS" ? (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        取貨門市 <span className="text-red-500">*</span>
+                      </label>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 border border-gray-300 rounded-lg bg-white">
+                        <div className="flex-1 text-sm">
+                          {cvsStore ? (
+                            <>
+                              <p className="font-semibold text-gray-900">
+                                7-11 {cvsStore.name}門市 <span className="font-normal text-gray-500">（店號 {cvsStore.id}）</span>
+                              </p>
+                              {cvsStore.address && <p className="text-gray-600 mt-0.5">{cvsStore.address}</p>}
+                            </>
+                          ) : (
+                            <p className="text-gray-500">尚未選擇門市</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openCvsMap}
+                          className="shrink-0 px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-bold hover:bg-gray-700 transition-colors"
+                        >
+                          {cvsStore ? "重新選擇門市" : "從地圖選擇門市"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        收件地址 <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        name="address"
+                        value={formData.address}
+                        onChange={handleInputChange}
+                        placeholder="請輸入完整的收件地址（例如：台北市信義區信義路五段7號）"
+                        required
+                        rows={3}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -510,7 +667,11 @@ export default function CheckoutPage() {
                     <p><strong>收件人：</strong> {formData.firstName}</p>
                     <p><strong>電子郵件：</strong> {formData.email}</p>
                     <p><strong>電話：</strong> {formData.phone}</p>
-                    <p><strong>地址：</strong> {formData.address}</p>
+                    <p><strong>物流方式：</strong> {shippingMethodLabel(shippingMethod)}</p>
+                    <p>
+                      <strong>{shippingMethod === "CVS" ? "取貨門市：" : "地址："}</strong>{" "}
+                      {shippingMethod === "CVS" ? (cvsStore ? formatCvsAddress(cvsStore) : "尚未選擇") : formData.address}
+                    </p>
                   </div>
 
                   {/* 支付方式 */}
@@ -564,20 +725,24 @@ export default function CheckoutPage() {
                   <span>小計</span>
                   <span>NT${Math.floor(subtotal)}</span>
                 </div>
-                <div className="flex justify-between text-gray-600">
+                <div className="flex justify-between gap-4 text-gray-600">
                   <span>運費</span>
-                  <span className="text-green-600 font-semibold">免費</span>
+                  <span className="text-right text-sm">抵台後另計</span>
                 </div>
-                <div className="flex justify-between text-gray-600">
-                  <span>稅金 (5%)</span>
-                  <span>NT${Math.floor(tax)}</span>
+                <div className="flex justify-between gap-4 text-gray-600">
+                  <span>物流方式</span>
+                  <span className="text-right text-sm">
+                    {shippingMethodLabel(shippingMethod)}
+                    {domesticRateText && <span className="block text-xs text-gray-500">國內運費 {domesticRateText}</span>}
+                  </span>
                 </div>
               </div>
 
-              <div className="flex justify-between text-lg font-bold text-gray-900 mb-6">
-                <span>總計</span>
+              <div className="flex justify-between text-lg font-bold text-gray-900 mb-2">
+                <span>本次應付（商品）</span>
                 <span>NT${Math.floor(total)}</span>
               </div>
+              <p className="text-xs text-gray-500 mb-6">運費待商品抵台後通知，再於會員中心「我的訂單」支付。</p>
 
               <Link href="/cart" className="text-primary hover:text-primary/80 text-sm font-medium transition-colors">
                 ← 返回購物車

@@ -4,6 +4,7 @@ import { sendEmail } from "@/lib/email";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveUnitPrice } from "@/lib/pricing";
 import { getVisibleProductIds } from "@/lib/productAccess";
+import { formatCvsAddress, isCheckoutShippingMethod, parseCvsStore } from "@/lib/shipping";
 
 // 會員端：查詢訂單列表
 export async function GET(request: NextRequest) {
@@ -132,11 +133,21 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { items, shipping_address, phone, note, recipient_name } = body;
+    const { items, phone, note, recipient_name, shipping_method, cvs_store } = body;
+    let { shipping_address } = body;
 
     // items: [{ product_id: number, qty: number, variant_id?: number, spec_name?: string }]
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: "訂單項目不能為空" }, { status: 400 });
+    }
+
+    if (!isCheckoutShippingMethod(shipping_method)) {
+      return NextResponse.json({ error: "請選擇物流方式" }, { status: 400 });
+    }
+    const store = shipping_method === "CVS" ? parseCvsStore(cvs_store) : null;
+    if (shipping_method === "CVS") {
+      if (!store) return NextResponse.json({ error: "請選擇 7-11 取貨門市" }, { status: 400 });
+      shipping_address = formatCvsAddress(store);
     }
 
     // 驗證收件資訊
@@ -218,9 +229,11 @@ export async function POST(request: NextRequest) {
       if (balance < total) throw new UserError(`餘額不足，需要 NT$${total}，目前餘額 NT$${balance}`);
 
       const { rows: orders } = await client.query(
-        `INSERT INTO orders (user_id, status, total_twd, tracking_summary, recipient_name, recipient_phone, shipping_address)
-         VALUES ($1, 'PENDING', $2, $3, $4, $5, $6) RETURNING id`,
-        [user.id, total, note || null, recipient_name, phone, shipping_address]
+        `INSERT INTO orders (user_id, status, total_twd, tracking_summary, recipient_name, recipient_phone, shipping_address,
+                             shipping_method, cvs_store_id, cvs_store_name, cvs_store_address)
+         VALUES ($1, 'PENDING', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [user.id, total, note || null, recipient_name, phone, shipping_address, shipping_method,
+         store?.id ?? null, store?.name ?? null, store?.address ?? null]
       );
       const id: number = orders[0].id;
       await client.query(
@@ -236,8 +249,10 @@ export async function POST(request: NextRequest) {
       await client.query("UPDATE wallets SET balance_twd = balance_twd - $2, updated_at = now() WHERE user_id = $1", [user.id, total]);
       for (const line of lines) {
         await client.query(
-          "INSERT INTO order_items (order_id, product_id, qty, unit_price_twd, variant_id, spec_name) VALUES ($1, $2, $3, $4, $5, $6)",
-          [id, line.productId, line.qty, line.unitPrice, line.variantId, line.specName]
+          // 選 7-11 時預先帶入商品層級物流方式；宅配由管理員抵台後再指定物流商
+          `INSERT INTO order_items (order_id, product_id, qty, unit_price_twd, variant_id, spec_name, shipping_method)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [id, line.productId, line.qty, line.unitPrice, line.variantId, line.specName, shipping_method === "CVS" ? "CVS" : null]
         );
       }
       await client.query("UPDATE profiles SET last_purchase_date = now() WHERE user_id = $1", [user.id]);

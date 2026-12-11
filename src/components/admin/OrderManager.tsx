@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment } from "react";
+import { shippingMethodLabel } from "@/lib/shipping";
 
 interface OrderItemProduct {
   id?: number;
@@ -48,6 +49,9 @@ interface OrderRow {
   recipient_name?: string | null;
   recipient_phone?: string | null;
   shipping_address?: string | null;
+  cvs_store_id?: string | null;
+  cvs_store_name?: string | null;
+  cvs_store_address?: string | null;
   shipping_paid?: boolean;
 }
 
@@ -571,6 +575,19 @@ export default function OrderManager() {
               <div className="border-t border-border-light pt-6">
                 <h3 className="text-lg font-bold mb-4">物流設定</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="col-span-2 bg-gray-50 p-4 rounded-lg text-sm space-y-1">
+                    <p>
+                      <span className="text-text-secondary-light">客人選擇的物流：</span>
+                      <span className="font-bold">{shippingMethodLabel(selectedOrder.shipping_method) || "未選擇（舊訂單）"}</span>
+                    </p>
+                    {selectedOrder.shipping_method === "CVS" && selectedOrder.cvs_store_id && (
+                      <p>
+                        <span className="text-text-secondary-light">取貨門市：</span>
+                        7-11 {selectedOrder.cvs_store_name}門市（店號 {selectedOrder.cvs_store_id}）
+                        {selectedOrder.cvs_store_address && ` ${selectedOrder.cvs_store_address}`}
+                      </p>
+                    )}
+                  </div>
                   <div className="col-span-2">
                     <label className="block text-sm font-medium mb-1">全單追蹤單號 (若有)</label>
                     <input
@@ -589,7 +606,10 @@ export default function OrderManager() {
 
               {/* 訂單項目 */}
               <div className="border-t border-border-light pt-6">
-                <h3 className="text-lg font-bold mb-4">商品明細</h3>
+                <h3 className="text-lg font-bold mb-1">商品明細</h3>
+                <p className="text-sm text-text-secondary-light mb-4">
+                  將商品狀態改為「商品抵台」後，即可輸入重量、國家、物流方式與包材費，系統會依「運費管理」費率試算運費，會員可於「我的訂單」支付。
+                </p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <thead className="bg-gray-50">
@@ -607,6 +627,11 @@ export default function OrderManager() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border-light">
+                      {!selectedOrder?.order_items?.length && (
+                        <tr>
+                          <td colSpan={10} className="p-6 text-center text-sm text-text-secondary-light">此訂單沒有商品資料</td>
+                        </tr>
+                      )}
                       {selectedOrder?.order_items?.map((item) => (
                         <tr key={item.id}>
                           <td className="p-3">

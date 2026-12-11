@@ -121,7 +121,7 @@ export async function GET(
       ...order,
       user_email: profile?.email,
       user_display_name: profile?.display_name,
-      items: itemsWithImages,
+      order_items: itemsWithImages,
     });
   } catch (err) {
     console.error("GET order detail error:", err);

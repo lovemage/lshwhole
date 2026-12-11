@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSessionUser } from "@/lib/authClient";
+import { shippingMethodLabel } from "@/lib/shipping";
 
 interface OrderItem {
   id: number;
@@ -267,7 +268,7 @@ export default function MemberOrdersPage() {
                 <div className="px-6 py-4 bg-gray-50 border-t border-gray-200">
                   <div className="flex justify-between items-start mb-2">
                     <div className="text-sm text-gray-600 space-y-1">
-                      {order.shipping_method && <div>運送方式: {order.shipping_method}</div>}
+                      {order.shipping_method && <div>運送方式: {shippingMethodLabel(order.shipping_method)}</div>}
                       {order.tracking_number && <div>單號: {order.tracking_number}</div>}
                     </div>
                     <div className="text-right">

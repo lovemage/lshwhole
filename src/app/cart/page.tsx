@@ -64,9 +64,8 @@ export default function CartPage() {
     (sum, item) => sum + item.price * item.quantity,
     0
   );
-  const shipping = subtotal > 100 ? 0 : 10;
-  const tax = subtotal * 0.05;
-  const total = subtotal + shipping + tax;
+  // 運費於商品抵台後依重量與物流方式另計，結帳時只付商品金額
+  const total = subtotal;
 
   return (
     <div style={{ backgroundColor: "#f8f8f5" }} className="relative flex h-auto min-h-screen w-full flex-col overflow-x-hidden">
@@ -172,13 +171,7 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between text-gray-600">
                 <span>運費</span>
-                <span className={shipping === 0 ? "text-green-600 font-semibold" : ""}>
-                  {shipping === 0 ? "免費" : `NT$${Math.floor(shipping)}`}
-                </span>
-              </div>
-              <div className="flex justify-between text-gray-600">
-                <span>稅金 (5%)</span>
-                <span>NT${Math.floor(tax)}</span>
+                <span className="text-sm">抵台後另計</span>
               </div>
             </div>
 
@@ -189,11 +182,9 @@ export default function CartPage() {
               </div>
             </div>
 
-            {subtotal <= 100 && (
-              <p className="text-sm text-gray-600 mb-4 p-3 bg-blue-50 rounded">
-                再購買 NT${Math.floor(100 - subtotal)} 即可享受免運費
-              </p>
-            )}
+            <p className="text-xs text-gray-500 mb-4">
+              運費於商品抵達台灣後，依實際重量與物流方式（7-11 取貨或宅配）計算，另行通知支付。
+            </p>
 
             <Link
               href="/checkout"
