@@ -178,6 +178,7 @@ export async function POST(request: NextRequest) {
       category_ids = [], // number[]
       tag_ids = [], // number[]
       image_urls = [], // string[]
+      description_image_urls = [], // string[]，描述圖（長圖）
       specs = [], // {name: string, values: string[]}[]
       variants = [], // {name: string, options: any, price: number, stock: number, sku: string}[]
     } = body || {};
@@ -396,8 +397,12 @@ export async function POST(request: NextRequest) {
     }
 
     // 圖片
-    if (Array.isArray(image_urls) && image_urls.length > 0) {
-      const rows = image_urls.map((url: string, idx: number) => ({ product_id: productId, url, sort: idx }));
+    const imageRows = [
+      ...(Array.isArray(image_urls) ? image_urls : []).map((url: string) => ({ url, is_product: true, is_description: false })),
+      ...(Array.isArray(description_image_urls) ? description_image_urls : []).map((url: string) => ({ url, is_product: false, is_description: true })),
+    ];
+    if (imageRows.length > 0) {
+      const rows = imageRows.map((row, idx) => ({ product_id: productId, ...row, sort: idx }));
       const { error: iErr } = await admin.from("product_images").insert(rows);
       if (iErr) {
         return NextResponse.json({ error: iErr.message }, { status: 400 });

@@ -10,6 +10,7 @@ import {
   markSessionStatus,
   updateSessionCounters,
 } from "@/lib/doso/importSessionService";
+import { fetchToyboxDescriptionImagesBatch, isToyboxProductUrl } from "@/lib/doso/toyboxImages";
 import type {
   DosoImportRunApiResponse,
   DosoImportRunRequest,
@@ -207,6 +208,22 @@ export async function POST(
 
     const existingSkuSet = new Set((existingRows || []).map((r) => r.sku));
     const importedProducts: DosoImportProduct[] = [];
+
+    // Toybox 同步時只讀列表頁，長圖在導入分批時才進內頁抓取；抓取失敗仍照常導入，可由「補抓長圖」補上
+    const toyboxUrls = Array.from(new Set(
+      pendingItems
+        .filter((item) => !existingSkuSet.has(item.product_code) && !item.payload?.descriptionImages?.length)
+        .map((item) => item.payload?.url)
+        .filter(isToyboxProductUrl)
+    ));
+    const toyboxResults = await fetchToyboxDescriptionImagesBatch(toyboxUrls);
+    const toyboxImages = new Map<string, string[]>();
+    toyboxUrls.forEach((url, index) => {
+      const { images, error } = toyboxResults[index];
+      if (error) console.error("Toybox 長圖抓取失敗:", url, error);
+      toyboxImages.set(url, images);
+    });
+
     let importedInBatch = 0;
     let skippedInBatch = 0;
     let failedInBatch = 0;
@@ -247,6 +264,7 @@ export async function POST(
         const nextPayload: DosoImportProduct = {
           ...item.payload,
           images: reachableImages,
+          descriptionImages: toyboxImages.get(item.payload.url || "") ?? item.payload.descriptionImages,
         };
 
         await markItemImported({ itemId: item.id });

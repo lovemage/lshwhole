@@ -513,6 +513,8 @@ export default function ProductDetailPage() {
                   key={idx}
                   src={imgUrl}
                   alt={`商品詳情圖 ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full rounded-lg border border-gray-200"
                 />
               ))}

@@ -1306,6 +1306,7 @@ export default function CrawlerImport() {
         status: "published",
         tag_ids: selectedCrawlerTags,
         image_urls: candidateImages.filter(i => i.isProduct).map(i => i.url),
+        description_image_urls: candidateImages.filter(i => i.isDescription).map(i => i.url),
         original_url: publishTarget?.url || null,
         source_category_id: publishTarget?.sourceCategoryId || null,
         source_category_name: publishTarget?.sourceCategoryName || null,
@@ -1320,18 +1321,6 @@ export default function CrawlerImport() {
           sku: v.sku
         }))
       };
-
-      // Append description images
-      const descImagesHtml = candidateImages
-        .filter(i => i.isDescription)
-        .map(i => `<img src="${i.url}" style="width: 100%; margin: 10px 0;" />`)
-        .join("");
-
-      if (descImagesHtml) {
-        payload.description = payload.description
-          ? `${payload.description}<br/>${descImagesHtml}`
-          : descImagesHtml;
-      }
 
       if (!payload.sku || !payload.title) {
         alert("請填寫 SKU 與標題");
@@ -1791,17 +1780,12 @@ export default function CrawlerImport() {
 
       // Prepare images
       let image_urls: string[] = [];
-      let description = p.description || "";
+      let description_image_urls: string[] = [];
+      const description = p.description || "";
 
       if (p._images && Array.isArray(p._images)) {
         image_urls = p._images.filter((img: any) => img.isProduct).map((img: any) => img.url);
-        const descHtml = p._images
-          .filter((img: any) => img.isDescription)
-          .map((img: any) => `<img src="${img.url}" style="width: 100%; margin: 10px 0;" />`)
-          .join("");
-        if (descHtml) {
-          description = description ? `${description}<br/>${descHtml}` : descHtml;
-        }
+        description_image_urls = p._images.filter((img: any) => img.isDescription).map((img: any) => img.url);
       } else {
         // Fallback to original behavior
         image_urls = Array.isArray(p.images) ? [...p.images] : [];
@@ -1817,6 +1801,7 @@ export default function CrawlerImport() {
         status: "published",
         tag_ids: selectedCrawlerTags,
         image_urls: image_urls,
+        description_image_urls,
         original_url: p.url || null,
         source_category_id: p.sourceCategoryId || null,
         source_category_name: p.sourceCategoryName || null,

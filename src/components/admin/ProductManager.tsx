@@ -116,6 +116,7 @@ export default function ProductManager({ productSearch, setProductSearch, search
 
   const [isTranslating, setIsTranslating] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [backfillStatus, setBackfillStatus] = useState<string | null>(null);
   const [showImageUrlInput, setShowImageUrlInput] = useState(false);
   const [imageUrlText, setImageUrlText] = useState("");
   const imageJsonInputRef = useRef<HTMLInputElement | null>(null);
@@ -215,6 +216,48 @@ export default function ProductManager({ productSearch, setProductSearch, search
     if (failed.length > 0) {
       alert(`以下 ${failed.length} 張圖片上傳失敗，請重新上傳：\n${failed.join("\n")}`);
     }
+  };
+
+  // 分批為缺長圖的 Toybox 商品補上描述圖，不改動其他資料
+  const handleBackfillLongImages = async () => {
+    if (!confirm("將為所有缺少長圖的 Toybox 商品補上長圖，不會更動價格、分類與標題。確定開始嗎？")) return;
+
+    setBackfillStatus("補抓中...");
+    let total = 0;
+    let processed = 0;
+    let updated = 0;
+    const noImage: string[] = [];
+    const failed: string[] = [];
+    let stopped = "";
+    try {
+      let afterId: number | null = 0;
+      while (afterId !== null) {
+        const res: Response = await fetch("/api/admin/products/backfill-long-images", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ after_id: afterId }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) throw new Error(data?.error || `伺服器回應 ${res.status}`);
+        total ||= data.pending;
+        processed += data.processed;
+        updated += data.updated;
+        noImage.push(...data.noImage);
+        failed.push(...data.failed.map((f: { sku: string; reason: string }) => `${f.sku}（${f.reason}）`));
+        setBackfillStatus(`補抓中 ${processed}/${total}`);
+        afterId = data.nextAfterId;
+      }
+    } catch (err) {
+      stopped = `中途停止：${err instanceof Error ? err.message : "未知錯誤"}，可再次執行繼續。\n`;
+    } finally {
+      setBackfillStatus(null);
+    }
+    const list = (items: string[]) => items.slice(0, 20).join("、") + (items.length > 20 ? "…" : "");
+    alert(
+      `${stopped}已檢查 ${processed} 件，補上長圖 ${updated} 件。` +
+        (noImage.length ? `\n來源沒有長圖 ${noImage.length} 件：${list(noImage)}` : "") +
+        (failed.length ? `\n讀取失敗 ${failed.length} 件：${list(failed)}` : "")
+    );
   };
 
   const extractUrlsFromText = (text: string) => {
@@ -1007,7 +1050,7 @@ export default function ProductManager({ productSearch, setProductSearch, search
       </div>
 
       {/* 搜尋欄 */}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <input
           type="text"
           placeholder="搜尋商品代碼或名稱..."
@@ -1022,7 +1065,7 @@ export default function ProductManager({ productSearch, setProductSearch, search
               fetchProducts(0, selectedProductL1);
             }
           }}
-          className="flex-1 rounded-lg border border-border-light bg-background-light px-4 py-2 text-sm"
+          className="flex-1 min-w-56 rounded-lg border border-border-light bg-background-light px-4 py-2 text-sm"
         />
         <button
           onClick={() => fetchProducts(0, selectedProductL1)}
@@ -1039,6 +1082,7 @@ export default function ProductManager({ productSearch, setProductSearch, search
         <button onClick={() => batchUpdateStatus('published')} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700">批量上架</button>
         <button onClick={() => batchUpdateStatus('draft')} className="px-3 py-2 rounded-lg bg-amber-500 text-white text-sm hover:bg-amber-600">批量下架</button>
         <button onClick={batchStripVendorCode} className="px-3 py-2 rounded-lg bg-sky-600 text-white text-sm hover:bg-sky-700">移除品名編號</button>
+        <button onClick={handleBackfillLongImages} disabled={backfillStatus !== null} className="px-3 py-2 rounded-lg bg-sky-600 text-white text-sm hover:bg-sky-700 disabled:opacity-60">{backfillStatus ?? "補抓長圖"}</button>
         <button onClick={batchDelete} className="px-3 py-2 rounded-lg bg-amber-500 text-white text-sm hover:bg-amber-600">批量刪除</button>
       </div>
 
