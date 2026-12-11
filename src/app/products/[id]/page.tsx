@@ -257,10 +257,8 @@ export default function ProductDetailPage() {
 
     const currentCart = loadCartFromStorage();
 
-    const image =
-      (product.images && product.images.length > 0
-        ? product.images[0]
-        : "https://images.unsplash.com/photo-1590155294835-6b3fb5b0b9a5?q=80&w=200&auto=format&fit=crop");
+    // images 為 { url, is_product, ... } 物件陣列，購物車只存第一張商品圖的網址
+    const image = getProductImages()[0];
 
     const existingIndex = currentCart.findIndex((item) =>
       item.id === id && item.variantId === currentVariant?.id

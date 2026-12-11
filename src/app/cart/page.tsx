@@ -23,7 +23,11 @@ const loadCartFromStorage = (): CartItem[] => {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed;
+    // 舊版曾把圖片物件 { url } 存進購物車，讀取時轉回網址
+    return parsed.map((item) => ({
+      ...item,
+      image: typeof item?.image === "string" ? item.image : item?.image?.url || "",
+    }));
   } catch {
     return [];
   }
@@ -111,7 +115,11 @@ export default function CartPage() {
                       <tr key={item.id}>
                         <td className="px-4 py-4 w-2/5">
                           <div className="flex items-center gap-4">
-                            <img src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-cover" />
+                            {item.image ? (
+                              <img src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-cover" />
+                            ) : (
+                              <div className="w-16 h-16 rounded-lg bg-gray-100 shrink-0" />
+                            )}
                             <div>
                               <p className="text-gray-900 font-semibold">{item.name}</p>
                               <p className="text-gray-600 text-sm">來自 {item.origin}</p>

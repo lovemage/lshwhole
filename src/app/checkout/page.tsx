@@ -39,7 +39,11 @@ const loadCartFromStorage = (): CartItem[] => {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed;
+    // 舊版曾把圖片物件 { url } 存進購物車，讀取時轉回網址
+    return parsed.map((item) => ({
+      ...item,
+      image: typeof item?.image === "string" ? item.image : item?.image?.url || "",
+    }));
   } catch {
     return [];
   }
