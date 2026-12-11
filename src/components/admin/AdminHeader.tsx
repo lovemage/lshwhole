@@ -2,6 +2,9 @@ import { NAV_ITEMS } from "./constants";
 
 interface AdminHeaderProps {
   activeNav?: string;
+  productSearch: string;
+  onProductSearchChange: (value: string) => void;
+  onProductSearchSubmit: () => void;
 }
 
 const PAGE_ANNOTATIONS: Record<string, string> = {
@@ -23,7 +26,12 @@ const PAGE_ANNOTATIONS: Record<string, string> = {
   dashboard: "商店活動摘要",
 };
 
-export default function AdminHeader({ activeNav = "dashboard" }: AdminHeaderProps) {
+export default function AdminHeader({
+  activeNav = "dashboard",
+  productSearch,
+  onProductSearchChange,
+  onProductSearchSubmit,
+}: AdminHeaderProps) {
   // Find title from NAV_ITEMS if possible, or fallback
   const navItem = NAV_ITEMS.find((item) => item.id === activeNav);
   const title = navItem?.label || "儀表看板";
@@ -46,16 +54,32 @@ export default function AdminHeader({ activeNav = "dashboard" }: AdminHeaderProp
       </div>
 
       <div className="flex items-center gap-4">
-        <label className="relative flex items-center min-w-40 h-10! max-w-sm hidden md:flex">
-          <span className="material-symbols-outlined absolute left-3 text-text-secondary-light">
-            search
-          </span>
-          <input
-            type="text"
-            placeholder="搜尋..."
-            className="form-input h-full w-full rounded-lg border border-border-light bg-background-light px-10 text-base text-text-primary-light placeholder:text-text-secondary-light focus:border-primary focus:ring-1 focus:ring-primary"
-          />
-        </label>
+        {activeNav === "products" && (
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onProductSearchSubmit();
+            }}
+            className="relative items-center min-w-40 h-10 max-w-sm hidden md:flex"
+          >
+            <button
+              type="submit"
+              aria-label="搜尋商品"
+              className="absolute left-3 flex cursor-pointer text-text-secondary-light hover:text-primary transition-colors"
+            >
+              <span className="material-symbols-outlined">search</span>
+            </button>
+            <input
+              type="text"
+              aria-label="商品代碼或名稱"
+              placeholder="搜尋商品..."
+              value={productSearch}
+              onChange={(e) => onProductSearchChange(e.target.value)}
+              className="form-input h-full w-full rounded-lg border border-border-light bg-background-light pl-10 pr-3 text-base text-text-primary-light placeholder:text-text-secondary-light focus:border-primary focus:ring-1 focus:ring-primary"
+            />
+          </form>
+        )}
         <button className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-text-secondary-light hover:bg-primary/10 hover:text-primary transition-colors">
           <span className="material-symbols-outlined">notifications</span>
         </button>

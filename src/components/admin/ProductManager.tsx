@@ -7,6 +7,9 @@ interface ProductImage {
   is_description?: boolean;
 }
 
+// 高度超過寬度這個倍數時視為長圖，自動設為描述圖
+const LONG_IMAGE_RATIO = 2;
+
 interface Product {
   id: number;
   sku: string;
@@ -35,14 +38,19 @@ interface Category {
   created_at: string;
 }
 
-export default function ProductManager() {
+interface ProductManagerProps {
+  productSearch: string;
+  setProductSearch: (value: string) => void;
+  searchSubmit: number;
+}
+
+export default function ProductManager({ productSearch, setProductSearch, searchSubmit }: ProductManagerProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryRelations, setCategoryRelations] = useState<any[]>([]);
   const [tags, setTags] = useState<any[]>([]);
   const [selectedProductL1, setSelectedProductL1] = useState<number | null>(null);
   const [productsLoading, setProductsLoading] = useState(false);
-  const [productSearch, setProductSearch] = useState("");
   const [productPage, setProductPage] = useState(0);
   const [productTotal, setProductTotal] = useState(0);
   const pageSize = 40;
@@ -114,11 +122,16 @@ export default function ProductManager() {
 
   useEffect(() => {
     fetchCategories();
-    fetchProducts(0, null);
     fetchSpecTemplates();
     fetchTags();
     fetchCategoryRelations();
   }, []);
+
+  // 首次載入，以及頁首搜尋框送出時重新查詢
+  useEffect(() => {
+    fetchProducts(0, selectedProductL1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchSubmit]);
 
   // L1／L2 變更時由下拉選單的 onChange 重設下層分類；不用 useEffect，避免開啟編輯時清掉剛載入的分類
 
@@ -161,6 +174,47 @@ export default function ProductManager() {
       }));
       return { ...prev, images: [...prev.images, ...normalized] };
     });
+  };
+
+  const handleUploadImages = async (fileList: FileList | null, asDescription = false) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    setIsUploading(true);
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.url) {
+          throw new Error(data?.error || `伺服器回應 ${res.status}`);
+        }
+
+        const isDescription = asDescription || data.height > data.width * LONG_IMAGE_RATIO;
+        setProductEditForm(prev => ({
+          ...prev,
+          images: [
+            ...prev.images,
+            {
+              url: data.url,
+              sort: prev.images.length,
+              is_product: !isDescription,
+              is_description: isDescription,
+            },
+          ],
+        }));
+      } catch (err) {
+        console.error("Upload failed:", file.name, err);
+        failed.push(`${file.name}：${err instanceof Error ? err.message : "未知錯誤"}`);
+      }
+    }
+    setIsUploading(false);
+
+    if (failed.length > 0) {
+      alert(`以下 ${failed.length} 張圖片上傳失敗，請重新上傳：\n${failed.join("\n")}`);
+    }
   };
 
   const extractUrlsFromText = (text: string) => {
@@ -300,8 +354,9 @@ export default function ProductManager() {
       const offset = page * pageSize;
       let url = `/api/products?limit=${pageSize}&offset=${offset}`;
 
-      if (productSearch) {
-        url += `&search=${encodeURIComponent(productSearch)}`;
+      const search = productSearch.trim();
+      if (search) {
+        url += `&search=${encodeURIComponent(search)}`;
       }
 
       if (l1Id) {
@@ -962,7 +1017,8 @@ export default function ProductManager() {
             setProductPage(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            // 中文輸入法選字時的 Enter 不送出搜尋
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               fetchProducts(0, selectedProductL1);
             }
           }}
@@ -1787,69 +1843,38 @@ export default function ProductManager() {
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
                   <label className="text-sm font-medium text-text-primary-light">商品圖片管理</label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-1 rounded-lg border-2 border-dashed border-border-light hover:bg-background-light transition-colors">
+                    <label className="relative cursor-pointer inline-flex items-center gap-2 px-3 py-1 rounded-lg border-2 border-dashed border-border-light hover:bg-background-light focus-within:border-primary transition-colors">
                       <input
                         type="file"
                         accept="image/*"
                         multiple
-                        className="hidden"
+                        className="sr-only"
                         onChange={async (e) => {
-                        if (!e.target.files?.length) return;
-                        setIsUploading(true);
-                        try {
-                          for (let i = 0; i < e.target.files.length; i++) {
-                            const file = e.target.files[i];
-                            const formData = new FormData();
-                            formData.append("file", file);
-
-
-                            const res = await fetch("/api/upload", {
-                              method: "POST",
-                              body: formData
-                            });
-
-                            const rawText = await res.text();
-                            const data = (() => {
-                              try {
-                                return rawText ? JSON.parse(rawText) : {};
-                              } catch {
-                                return null;
-                              }
-                            })();
-
-                            if (!res.ok) {
-                              console.error("Upload failed:", (data as { error?: string })?.error || rawText || res.status);
-                              continue;
-                            }
-
-                            if (data && (data as { url?: string }).url) {
-                              setProductEditForm(prev => ({
-                                ...prev,
-                                images: [
-                                  ...prev.images,
-                                  {
-                                    url: (data as { url: string }).url,
-                                    sort: prev.images.length,
-                                    is_product: true,
-                                    is_description: false,
-                                  },
-                                ],
-                              }));
-                            } else {
-                              console.error("Upload failed:", (data as { error?: string })?.error || "Unknown error");
-                            }
-                          }
-                        } catch (err) {
-                          alert("上傳失敗");
-                        } finally {
-                          setIsUploading(false);
-                        }
-                      }}
-                      disabled={isUploading}
-                    />
-                    <span className="material-symbols-outlined text-text-secondary-light text-sm">add_photo_alternate</span>
-                    <span className="text-xs text-text-secondary-light">{isUploading ? "上傳中..." : "新增圖片"}</span>
-                  </label>
+                          const input = e.currentTarget;
+                          await handleUploadImages(input.files);
+                          input.value = ""; // 清空後才能重選同一個檔案
+                        }}
+                        disabled={isUploading}
+                      />
+                      <span className="material-symbols-outlined text-text-secondary-light text-sm">add_photo_alternate</span>
+                      <span className="text-xs text-text-secondary-light">{isUploading ? "上傳中..." : "新增圖片"}</span>
+                    </label>
+                    <label className="relative cursor-pointer inline-flex items-center gap-2 px-3 py-1 rounded-lg border-2 border-dashed border-border-light hover:bg-background-light focus-within:border-primary transition-colors">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const input = e.currentTarget;
+                          await handleUploadImages(input.files, true);
+                          input.value = ""; // 清空後才能重選同一個檔案
+                        }}
+                        disabled={isUploading}
+                      />
+                      <span className="material-symbols-outlined text-text-secondary-light text-sm">splitscreen</span>
+                      <span className="text-xs text-text-secondary-light">{isUploading ? "上傳中..." : "新增長圖"}</span>
+                    </label>
                     <button
                       type="button"
                       onClick={() => setShowImageUrlInput((prev) => !prev)}
@@ -1892,6 +1917,15 @@ export default function ProductManager() {
                       </button>
                     </div>
                   </div>
+                )}
+
+                <p className="mb-2 text-xs text-text-secondary-light">
+                  長圖會設為「描述圖」，完整顯示在商品頁的產品描述區。
+                </p>
+                {productEditForm.images.length > 0 && productEditForm.images[0].is_product === false && (
+                  <p role="status" className="mb-2 text-xs font-medium text-red-600">
+                    第一張圖是列表封面，請將一張「商品圖」移到最上方。
+                  </p>
                 )}
 
                 <div className="space-y-3 max-h-60 overflow-y-auto">

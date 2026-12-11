@@ -42,7 +42,9 @@ export async function POST(request: NextRequest) {
           } else {
             resolve(NextResponse.json({
               url: result?.secure_url,
-              public_id: result?.public_id
+              public_id: result?.public_id,
+              width: result?.width,
+              height: result?.height,
             }));
           }
         }

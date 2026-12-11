@@ -28,6 +28,9 @@ import { getSessionUser } from "@/lib/authClient";
 function AdminDashboard() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState("dashboard");
+  // 頁首與商品管理共用同一組搜尋字；searchSubmit 遞增代表送出一次搜尋
+  const [productSearch, setProductSearch] = useState("");
+  const [productSearchSubmit, setProductSearchSubmit] = useState(0);
   // 爬蟲頁開啟過後保持掛載，切換到其他後台頁面時同步／導入仍在背景繼續
   const [crawlerMounted, setCrawlerMounted] = useState(false);
   useEffect(() => {
@@ -95,7 +98,13 @@ function AdminDashboard() {
       case "crawler":
         return null; // 於下方常駐掛載
       case "products":
-        return <ProductManager />;
+        return (
+          <ProductManager
+            productSearch={productSearch}
+            setProductSearch={setProductSearch}
+            searchSubmit={productSearchSubmit}
+          />
+        );
       case "members":
         return <MemberManager />;
       case "upgrade_settings":
@@ -140,7 +149,12 @@ function AdminDashboard() {
 
       {/* Main Content */}
       <main ref={mainRef} className="flex-1 overflow-y-auto">
-        <AdminHeader activeNav={activeNav} />
+        <AdminHeader
+          activeNav={activeNav}
+          productSearch={productSearch}
+          onProductSearchChange={setProductSearch}
+          onProductSearchSubmit={() => setProductSearchSubmit((n) => n + 1)}
+        />
 
         {/* Page Content */}
         <div className="p-4 pb-32 md:p-10 md:pb-10 overflow-y-auto">
