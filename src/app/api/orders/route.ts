@@ -34,8 +34,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "系統無偵測到每月訂單，請聯繫管理員" }, { status: 403 });
     }
 
+    // Guest 尚不能下單，視為沒有訂單（避免會員中心顯示載入失敗）
     if ((profile as any).tier === "guest") {
-      return NextResponse.json({ error: "請升級會員後使用訂單功能" }, { status: 403 });
+      return NextResponse.json([]);
     }
 
     // 查詢該會員的訂單

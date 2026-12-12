@@ -79,6 +79,59 @@ interface UpgradeSettings {
 
 const DEFAULT_AGENT_FEE = 6000;
 
+const MAINTENANCE_DAYS = 45;
+const MAINTENANCE_MIN_AMOUNT = 300;
+
+/** 與 cron/check-membership 相同規則：近 45 日、排除已取消／已退款訂單 */
+function recentSpending(orders: Order[]): number {
+  const since = Date.now() - MAINTENANCE_DAYS * 24 * 60 * 60 * 1000;
+  return orders
+    .filter((o) => o.status !== "CANCELLED" && o.status !== "REFUNDED" && new Date(o.created_at).getTime() >= since)
+    .reduce((sum, o) => sum + (Number(o.total_twd) || 0), 0);
+}
+
+function ProgressMeter({
+  label,
+  current,
+  target,
+  note,
+}: {
+  label: string;
+  current: number;
+  target: number;
+  note?: string;
+}) {
+  const reached = current >= target;
+  const percent = target > 0 ? Math.min(100, Math.max(0, (current / target) * 100)) : 100;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="text-gray-700">{label}</span>
+        <span className="tabular-nums text-gray-900">
+          NT$ {current.toLocaleString()} <span className="text-gray-400">/ {target.toLocaleString()}</span>
+        </span>
+      </div>
+      <div
+        className="h-2.5 w-full bg-gray-200"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={target}
+        aria-valuenow={Math.min(current, target)}
+      >
+        <div
+          className={`h-full transition-[width] duration-500 ${reached ? "bg-green-600" : "bg-primary"}`}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <p className={`text-xs font-semibold ${reached ? "text-green-700" : "text-gray-600"}`}>
+        {reached ? "已達標" : `還差 NT$ ${(target - current).toLocaleString()}`}
+        {note && <span className="ml-2 font-normal text-gray-500">{note}</span>}
+      </p>
+    </div>
+  );
+}
+
 export default function MemberPage() {
   const [profile, setProfile] = useState<ProfileInfo | null>(null);
   const [wallet, setWallet] = useState<WalletInfo | null>(null);
@@ -200,12 +253,14 @@ export default function MemberPage() {
 
       const res = await fetch("/api/orders");
 
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error("載入訂單失敗");
+        setOrdersError((data as { error?: string } | null)?.error || "載入訂單失敗，請稍後再試");
+        return;
       }
 
-      const data = await res.json();
-      setOrders(data);
+      setOrdersError(null);
+      setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Failed to fetch orders:", err);
       setOrdersError("載入訂單失敗，請稍後再試");
@@ -683,27 +738,25 @@ export default function MemberPage() {
 
             <div className="border-t border-gray-200 pt-3 mt-3 space-y-2">
               <h3 className="text-sm font-semibold text-gray-900">升級條件</h3>
-              {(() => {
-                const minBalance =
+              <ProgressMeter
+                label="儲值金"
+                current={wallet?.balance_twd ?? 0}
+                target={
                   typeof permissions.permissions.upgrade_requirements?.min_wallet_balance === "number"
                     ? permissions.permissions.upgrade_requirements.min_wallet_balance
-                    : 1500;
-                return (
-              <p className="text-sm text-gray-700">
-                儲值金 ≥ {minBalance} 元
-              </p>
-                );
-              })()}
-              <p className="text-xs text-gray-600">
-                目前儲值金：NT$ {wallet?.balance_twd ?? 0}
-              </p>
+                    : 1500
+                }
+              />
             </div>
 
             <div className="border-t border-gray-200 pt-3 mt-3 space-y-2">
               <h3 className="text-sm font-semibold text-gray-900">維持資格</h3>
-              <p className="text-sm text-gray-700">
-                45 日內需消費滿 300 元以維持 Retail 資格
-              </p>
+              <ProgressMeter
+                label={`近 ${MAINTENANCE_DAYS} 日消費`}
+                current={recentSpending(orders)}
+                target={MAINTENANCE_MIN_AMOUNT}
+                note="升級後開始計算"
+              />
               <p className="text-sm text-red-600 font-semibold">
                 ⚠️ 未達標會關閉登入權限
               </p>
@@ -756,25 +809,21 @@ export default function MemberPage() {
 
             <div className="border-t border-gray-200 pt-3 mt-3 space-y-2">
               <h3 className="text-sm font-semibold text-gray-900">升級條件</h3>
-              <p className="text-sm text-gray-700">
-                儲值金 ≥ 5,000 元
-              </p>
-              <p className="text-sm text-gray-700">
-                代理費 {getUpgradeAgentFee().toLocaleString()} 元（從錢包扣除）
-              </p>
-              <p className="text-xs text-gray-600">
-                總共需要至少 {(5000 + getUpgradeAgentFee()).toLocaleString()} 元
-              </p>
-              <p className="text-xs text-gray-600">
-                目前儲值金：NT$ {wallet?.balance_twd ?? 0}
-              </p>
+              <ProgressMeter
+                label="儲值金"
+                current={wallet?.balance_twd ?? 0}
+                target={5000 + getUpgradeAgentFee()}
+                note={`含代理費 ${getUpgradeAgentFee().toLocaleString()} 元（從錢包扣除）`}
+              />
             </div>
 
             <div className="border-t border-gray-200 pt-3 mt-3 space-y-2">
               <h3 className="text-sm font-semibold text-gray-900">維持資格</h3>
-              <p className="text-sm text-gray-700">
-                45 日內需消費滿 300 元以維持 Wholesale 資格
-              </p>
+              <ProgressMeter
+                label={`近 ${MAINTENANCE_DAYS} 日消費`}
+                current={recentSpending(orders)}
+                target={MAINTENANCE_MIN_AMOUNT}
+              />
               <p className="text-sm text-red-600 font-semibold">
                 ⚠️ 未達標會關閉登入權限
               </p>
