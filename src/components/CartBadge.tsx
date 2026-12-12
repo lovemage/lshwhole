@@ -60,11 +60,11 @@ export default function CartBadge() {
   return (
     <Link
       href="/cart"
-      className="relative flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 bg-gray-200 text-gray-800 gap-2 text-sm font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5 hover:bg-gray-300 transition-colors"
+      className="relative flex max-w-[480px] cursor-pointer items-center justify-center rounded-lg h-10 bg-gray-200 text-gray-800 gap-2 text-sm font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5 hover:bg-gray-300 transition-colors"
     >
       <span className="material-symbols-outlined !text-xl">shopping_cart</span>
       {cartCount > 0 && (
-        <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">
+        <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold rounded-full h-5 min-w-5 px-1 ring-2 ring-white flex items-center justify-center">
           {cartCount > 99 ? "99+" : cartCount}
         </span>
       )}
