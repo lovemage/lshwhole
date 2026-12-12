@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
 
     const result = await login(email, password, Boolean(body?.remember));
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, requireCode: result.requireCode });
   } catch (err) {
     console.error("POST /api/auth/login error:", err);
     return NextResponse.json({ error: "登入服務異常，請稍後重試" }, { status: 500 });

@@ -28,17 +28,31 @@ export async function signOut(): Promise<void> {
   if (!res.ok) throw new Error("登出失敗");
 }
 
-/** 送出認證表單；成功回傳 null，失敗回傳錯誤訊息。 */
-export async function postAuth(
-  action: "login" | "register" | "forgot-password" | "reset-password",
-  payload: Record<string, unknown>
-): Promise<string | null> {
+type AuthAction =
+  | "login"
+  | "login/verify"
+  | "login/resend"
+  | "register"
+  | "register/send-code"
+  | "forgot-password"
+  | "reset-password";
+
+/** 送出認證表單；回傳錯誤訊息（成功為 null）與回應內容。 */
+export async function postAuthResult(
+  action: AuthAction,
+  payload: Record<string, unknown> = {}
+): Promise<{ error: string | null; data: Record<string, unknown> | null }> {
   const res = await fetch(`/api/auth/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (res.ok) return null;
-  const body = await res.json().catch(() => null);
-  return body?.error || "連線失敗，請稍後重試";
+  const data = await res.json().catch(() => null);
+  if (res.ok) return { error: null, data };
+  return { error: data?.error || "連線失敗，請稍後重試", data };
+}
+
+/** 送出認證表單；成功回傳 null，失敗回傳錯誤訊息。 */
+export async function postAuth(action: AuthAction, payload: Record<string, unknown> = {}): Promise<string | null> {
+  return (await postAuthResult(action, payload)).error;
 }

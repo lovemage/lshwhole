@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createUser, isValidEmail, isValidPassword, normalizeEmail } from "@/lib/auth";
+import { createUser, isValidEmail, isValidPassword, normalizeEmail, verifyRegisterCode } from "@/lib/auth";
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 500) : "");
 
@@ -12,6 +12,10 @@ export async function POST(request: NextRequest) {
     if (!isValidPassword(body?.password)) return NextResponse.json({ error: "密碼至少 8 碼" }, { status: 400 });
     if (body?.termsAccepted !== true) {
       return NextResponse.json({ error: "請同意服務條款和隱私政策" }, { status: 400 });
+    }
+    // 最後才驗證碼：前面的格式錯誤不會消耗驗證次數
+    if (!(await verifyRegisterCode(email, body?.code))) {
+      return NextResponse.json({ error: "Email 驗證碼錯誤或已過期" }, { status: 400 });
     }
 
     const result = await createUser({

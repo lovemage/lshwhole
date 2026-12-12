@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { postAuth } from "@/lib/authClient";
+import { postAuth, postAuthResult } from "@/lib/authClient";
+
+const RESEND_SECONDS = 60;
 
 export default function LoginClient() {
   const router = useRouter();
@@ -15,38 +17,98 @@ export default function LoginClient() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  // 新裝置登入：密碼正確後進入驗證碼步驟
+  const [codeStep, setCodeStep] = useState(false);
+  const [code, setCode] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const goNext = () => {
+    const nextParam = searchParams.get("next");
+    const nextPath = (() => {
+      if (!nextParam) return "/";
+      try {
+        const nextUrl = new URL(nextParam, window.location.origin);
+        if (nextUrl.origin === window.location.origin) {
+          return `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+        }
+      } catch {
+        // ignore
+      }
+      return "/";
+    })();
+    router.push(nextPath);
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
+    setNotice("");
 
     try {
-      const message = await postAuth("login", { email, password, remember: rememberMe });
+      const { error: message, data } = await postAuthResult("login", { email, password, remember: rememberMe });
       if (message) {
         setError(message);
         return;
       }
-
-      const nextParam = searchParams.get("next");
-      const nextPath = (() => {
-        if (!nextParam) return "/";
-                try {
-          const nextUrl = new URL(nextParam, window.location.origin);
-          if (nextUrl.origin === window.location.origin) {
-            return `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
-          }
-        } catch {
-          // ignore
-        }
-        return "/";
-      })();
-      router.push(nextPath);
+      if (data?.requireCode) {
+        setCodeStep(true);
+        setCode("");
+        setCooldown(RESEND_SECONDS);
+        setNotice(`此裝置首次登入，驗證碼已寄至 ${email}`);
+        return;
+      }
+      goNext();
     } catch (err) {
       console.error("login failed", err);
       setError("登入服務連線失敗，請稍後重試");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const message = await postAuth("login/verify", { code });
+      if (message) {
+        setError(message);
+        if (message.includes("重新登入")) setCodeStep(false);
+        return;
+      }
+      goNext();
+    } catch (err) {
+      console.error("verify failed", err);
+      setError("驗證服務連線失敗，請稍後重試");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setError("");
+    setNotice("");
+    try {
+      const message = await postAuth("login/resend");
+      if (message) {
+        setError(message);
+        if (message.includes("重新登入")) setCodeStep(false);
+        return;
+      }
+      setCode("");
+      setCooldown(RESEND_SECONDS);
+      setNotice(`新的驗證碼已寄至 ${email}`);
+    } catch {
+      setError("驗證碼寄送失敗，請稍後重試");
     }
   };
 
@@ -83,86 +145,138 @@ export default function LoginClient() {
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="relative">
-              <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                person
-              </span>
-              <input
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="form-input flex h-12 w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg border border-gray-300 bg-white/50 pl-10 pr-4 text-[#111318] placeholder:text-gray-400 focus:border-primary focus:outline-0 focus:ring-2 focus:ring-primary/30"
-              />
+          {notice && (
+            <div className="mb-4 p-3 bg-green-50 border border-green-300 text-green-800 rounded-lg text-sm">
+              {notice}
             </div>
+          )}
 
-            <div className="relative">
-              <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                lock
-              </span>
+          {codeStep ? (
+            <form onSubmit={handleVerify} className="space-y-4">
+              <p className="text-sm text-gray-600">請輸入 Email 收到的 6 位數驗證碼，驗證後此瀏覽器 90 天內登入免驗證碼。</p>
               <input
-                type={showPassword ? "text" : "password"}
-                placeholder="密碼"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="6 位數驗證碼"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
                 required
-                className="form-input flex h-12 w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg border border-gray-300 bg-white/50 pl-10 pr-12 text-[#111318] placeholder:text-gray-400 focus:border-primary focus:outline-0 focus:ring-2 focus:ring-primary/30"
+                autoFocus
+                className="form-input flex h-12 w-full rounded-lg border border-gray-300 bg-white/50 px-4 text-center text-xl tracking-[0.5em] text-[#111318] placeholder:text-base placeholder:tracking-normal placeholder:text-gray-400 focus:border-primary focus:outline-0 focus:ring-2 focus:ring-primary/30"
               />
               <button
-                type="button"
-                aria-label="顯示/隱藏密碼"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                type="submit"
+                disabled={loading || code.length !== 6}
+                className="flex h-12 w-full items-center justify-center rounded-lg bg-primary text-base font-bold text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span className="material-symbols-outlined">
-                  {showPassword ? "visibility_off" : "visibility"}
-                </span>
+                {loading ? "驗證中..." : "驗證並登入"}
               </button>
-            </div>
-
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 text-gray-700">
+              <div className="flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCodeStep(false);
+                    setError("");
+                    setNotice("");
+                  }}
+                  className="text-gray-600 hover:underline"
+                >
+                  返回
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={cooldown > 0}
+                  className="text-primary hover:underline disabled:text-gray-400 disabled:no-underline"
+                >
+                  {cooldown > 0 ? `重新發送（${cooldown}s）` : "重新發送驗證碼"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="relative">
+                <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                  person
+                </span>
                 <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary/30"
+                  type="email"
+                  placeholder="Email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="form-input flex h-12 w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg border border-gray-300 bg-white/50 pl-10 pr-4 text-[#111318] placeholder:text-gray-400 focus:border-primary focus:outline-0 focus:ring-2 focus:ring-primary/30"
                 />
-                記住我
-              </label>
-              <Link
-                href={{
-                  pathname: "/forgot-password",
-                  query: searchParams.get("next")
-                    ? { next: searchParams.get("next") as string }
-                    : undefined,
-                }}
-                className="text-primary hover:underline"
-              >
-                忘記密碼？
-              </Link>
-            </div>
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex h-12 w-full items-center justify-center rounded-lg bg-primary text-base font-bold text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? "登入中..." : "登入"}
-            </button>
+              <div className="relative">
+                <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                  lock
+                </span>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="密碼"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="form-input flex h-12 w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg border border-gray-300 bg-white/50 pl-10 pr-12 text-[#111318] placeholder:text-gray-400 focus:border-primary focus:outline-0 focus:ring-2 focus:ring-primary/30"
+                />
+                <button
+                  type="button"
+                  aria-label="顯示/隱藏密碼"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                  <span className="material-symbols-outlined">
+                    {showPassword ? "visibility_off" : "visibility"}
+                  </span>
+                </button>
+              </div>
 
-            <p className="text-center text-sm text-gray-600">
-              還沒有帳號？
-              <a
-                href="/register"
-                className="ml-1 font-semibold text-primary hover:underline"
+              <div className="flex items-center justify-between text-sm">
+                <label className="flex items-center gap-2 text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary/30"
+                  />
+                  記住我
+                </label>
+                <Link
+                  href={{
+                    pathname: "/forgot-password",
+                    query: searchParams.get("next")
+                      ? { next: searchParams.get("next") as string }
+                      : undefined,
+                  }}
+                  className="text-primary hover:underline"
+                >
+                  忘記密碼？
+                </Link>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex h-12 w-full items-center justify-center rounded-lg bg-primary text-base font-bold text-white transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                立即註冊
-              </a>
-            </p>
-          </form>
+                {loading ? "登入中..." : "登入"}
+              </button>
+
+              <p className="text-center text-sm text-gray-600">
+                還沒有帳號？
+                <a
+                  href="/register"
+                  className="ml-1 font-semibold text-primary hover:underline"
+                >
+                  立即註冊
+                </a>
+              </p>
+            </form>
+          )}
         </div>
 
         <div className="mt-6 text-center text-xs text-gray-500">

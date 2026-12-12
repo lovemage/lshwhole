@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { postAuth } from "@/lib/authClient";
 
@@ -7,6 +7,9 @@ export default function RegisterPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [sending, setSending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -14,8 +17,38 @@ export default function RegisterPage() {
     displayName: "",
     phone: "",
     deliveryAddress: "",
+    code: "",
     termsAccepted: false,
   });
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const handleSendCode = async () => {
+    setError("");
+    setNotice("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      setError("請先輸入正確的 Email");
+      return;
+    }
+    setSending(true);
+    try {
+      const message = await postAuth("register/send-code", { email: formData.email });
+      if (message) {
+        setError(message);
+        return;
+      }
+      setCooldown(60);
+      setNotice(`驗證碼已寄至 ${formData.email.trim()}，10 分鐘內有效`);
+    } catch {
+      setError("驗證碼寄送失敗，請稍後重試");
+    } finally {
+      setSending(false);
+    }
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target as HTMLInputElement;
@@ -37,6 +70,12 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!/^\d{6}$/.test(formData.code)) {
+      setError("請輸入 Email 收到的 6 位數驗證碼");
+      setLoading(false);
+      return;
+    }
+
     if (!formData.termsAccepted) {
       setError("請同意服務條款和隱私政策");
       setLoading(false);
@@ -50,6 +89,7 @@ export default function RegisterPage() {
         displayName: formData.displayName,
         phone: formData.phone,
         deliveryAddress: formData.deliveryAddress,
+        code: formData.code,
         termsAccepted: formData.termsAccepted,
       });
       if (message) {
@@ -94,20 +134,52 @@ export default function RegisterPage() {
                 {error}
               </div>
             )}
+            {notice && (
+              <div className="p-3 bg-green-50 border border-green-300 text-green-800 rounded-lg text-sm">
+                {notice}
+              </div>
+            )}
 
             <form onSubmit={handleRegister} className="flex flex-col gap-6">
               <div className="grid grid-cols-1 gap-6">
                 {/* Email */}
                 <label className="flex flex-col">
                   <p className="text-gray-900 text-sm font-medium pb-2">Email</p>
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      name="email"
+                      placeholder="you@example.com"
+                      value={formData.email}
+                      onChange={handleChange}
+                      required
+                      className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSendCode}
+                      disabled={sending || cooldown > 0}
+                      className="h-12 shrink-0 rounded-lg border border-primary px-4 text-sm font-bold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400 disabled:hover:bg-transparent"
+                    >
+                      {sending ? "寄送中..." : cooldown > 0 ? `重新發送（${cooldown}s）` : "發送驗證碼"}
+                    </button>
+                  </div>
+                </label>
+
+                {/* Email Code */}
+                <label className="flex flex-col">
+                  <p className="text-gray-900 text-sm font-medium pb-2">Email 驗證碼</p>
                   <input
-                    type="email"
-                    name="email"
-                    placeholder="you@example.com"
-                    value={formData.email}
-                    onChange={handleChange}
+                    type="text"
+                    name="code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="輸入 6 位數驗證碼"
+                    value={formData.code}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, code: e.target.value.replace(/\D/g, "") }))}
                     required
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
+                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal tracking-widest"
                   />
                 </label>
 
