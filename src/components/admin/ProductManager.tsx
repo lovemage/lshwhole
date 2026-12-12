@@ -1489,7 +1489,17 @@ export default function ProductManager({ productSearch, setProductSearch, search
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-text-primary-light">{product.sku}</td>
+                    <td className="px-4 py-3 text-sm text-text-primary-light">
+                      <a
+                        href={`/products/${product.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="另開視窗檢視前台商品頁"
+                        className="text-primary hover:underline"
+                      >
+                        {product.sku}
+                      </a>
+                    </td>
                     <td className="px-4 py-3 text-sm text-text-primary-light max-w-[200px]">
                       <div className="line-clamp-2">{product.title_zh || product.title_original || '-'}</div>
                       <div className="mt-1 text-xs text-text-secondary-light">
