@@ -285,11 +285,8 @@ export default function HomePage() {
 
           {/* Hero Banner */}
           <section className="mb-12">
-            <div className="rounded-[2.5rem] overflow-hidden shadow-xl shadow-yellow-500/10 border-4 border-white ring-1 ring-gray-100 transform hover:scale-[1.005] transition-transform duration-500">
-              <BannerCarousel
-                type="index"
-                className="w-full h-[280px] sm:h-[400px] md:h-[500px] lg:h-[600px]"
-              />
+            <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl shadow-yellow-500/10 border-4 border-white ring-1 ring-gray-100">
+              <BannerCarousel type="index" className="w-full" />
             </div>
           </section>
 

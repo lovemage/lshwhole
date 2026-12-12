@@ -18,11 +18,25 @@ interface BannerCarouselProps {
   className?: string;
 }
 
+const cloudinaryUploadPath = /^(?:https?:)?\/\/res\.cloudinary\.com\/[^?#]*?\/image\/upload\//i;
+
+function getBannerSrcSet(url: string) {
+  if (!cloudinaryUploadPath.test(url)) return undefined;
+
+  return [960, 1440, 1920, 2560]
+    .map((width) => `${url.replace(cloudinaryUploadPath, `$&f_auto,q_auto:best,c_limit,w_${width}/`)} ${width}w`)
+    .join(", ");
+}
+
 export default function BannerCarousel({ type, className = "" }: BannerCarouselProps) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [carouselInterval, setCarouselInterval] = useState(5);
   const [loading, setLoading] = useState(true);
+  const [isHovered, setIsHovered] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
+  const aspectClass = type === "index" ? "aspect-[2/1]" : "aspect-[3/1]";
+  const hasControls = banners.length > 1;
 
   // 獲取橫幅資料
   const fetchBanners = async () => {
@@ -94,14 +108,14 @@ export default function BannerCarousel({ type, className = "" }: BannerCarouselP
 
   // 自動輪播
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (!hasControls || isHovered || hasFocus) return;
 
     const timer = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % banners.length);
     }, carouselInterval * 1000);
 
     return () => clearInterval(timer);
-  }, [banners.length, carouselInterval]);
+  }, [banners.length, carouselInterval, hasControls, hasFocus, isHovered]);
 
   // 手動切換
   const goToSlide = (index: number) => {
@@ -118,10 +132,8 @@ export default function BannerCarousel({ type, className = "" }: BannerCarouselP
 
   if (loading) {
     return (
-      <div className={`relative bg-gray-200 animate-pulse ${className}`}>
-        <div className="flex items-center justify-center h-full">
-          <div className="text-gray-400">載入中...</div>
-        </div>
+      <div className={`flex w-full items-center justify-center bg-gray-200 text-gray-400 motion-safe:animate-pulse ${aspectClass} ${className}`}>
+        載入中...
       </div>
     );
   }
@@ -130,54 +142,99 @@ export default function BannerCarousel({ type, className = "" }: BannerCarouselP
     return null; // 沒有橫幅時不顯示
   }
 
-  const currentBanner = banners[currentIndex];
-
-  const BannerContent = () => (
+  return (
     <div
-      className={`relative w-full bg-cover bg-center bg-no-repeat ${className}`}
-      style={{
-        backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.5) 100%), url("${currentBanner.image_url}")`,
+      className={`relative isolate w-full overflow-hidden ${aspectClass} ${className}`}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setIsHovered(true);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") setIsHovered(false);
+      }}
+      onFocus={(event) => {
+        if (event.target.matches(":focus-visible")) setHasFocus(true);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
       }}
     >
-      {/* 首頁橫幅：顯示標題和描述 */}
-      {type === "index" && (currentBanner.title || currentBanner.description) && (
-        <div className="absolute inset-0 flex items-end">
-          <div className="p-6 sm:p-8 lg:p-12 max-w-2xl">
-            {currentBanner.title && (
-              <h1 className="text-white text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-[-0.033em] mb-4">
-                {currentBanner.title}
-              </h1>
+      {banners.map((banner, index) => {
+        const isActive = index === currentIndex;
+        const srcSet = getBannerSrcSet(banner.image_url);
+        const content = (
+          <>
+            <img
+              src={banner.image_url}
+              srcSet={srcSet}
+              sizes={srcSet ? "(min-width: 1280px) 1280px, 100vw" : undefined}
+              alt={banner.title || `LshWholesale 橫幅 ${index + 1}`}
+              loading={index === 0 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "high" : undefined}
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+            {(banner.title || banner.description) && (
+              <>
+                <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-[rgba(0,0,0,0.55)] to-transparent" />
+                <div className={`absolute inset-x-0 bottom-0 ${hasControls ? "px-12 pb-6 sm:px-16 sm:pb-9 lg:px-20" : "px-4 pb-3 sm:px-8 sm:pb-6 lg:px-12"}`}>
+                  <div className="max-w-2xl space-y-1 sm:space-y-3">
+                    {banner.title && (
+                      <h2 className={`font-black leading-tight tracking-[-0.033em] text-xl text-white sm:text-3xl lg:text-4xl ${type === "index" ? "line-clamp-2" : "line-clamp-1 sm:line-clamp-2"}`}>
+                        {banner.title}
+                      </h2>
+                    )}
+                    {banner.description && (
+                      <p className={`line-clamp-1 text-sm leading-tight text-gray-100 sm:line-clamp-2 sm:text-base ${type === "index" ? "min-[360px]:line-clamp-2" : ""}`}>
+                        {banner.description}
+                      </p>
+                    )}
+                    {type === "index" && banner.link_url && (
+                      <span className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-1.5 text-sm font-bold text-white group-hover:bg-primary/90 motion-safe:transition-colors sm:px-6 sm:py-3 sm:text-base">
+                        了解更多
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </>
             )}
-            {currentBanner.description && (
-              <p className="text-gray-200 text-base sm:text-lg font-normal leading-normal mb-6">
-                {currentBanner.description}
-              </p>
-            )}
-            {currentBanner.link_url && (
+          </>
+        );
+
+        return (
+          <div
+            key={banner.id}
+            className={`absolute inset-0 transition-opacity duration-[600ms] ease-out motion-reduce:transition-none ${isActive ? "z-10 opacity-100" : "pointer-events-none opacity-0"}`}
+            aria-hidden={!isActive}
+            inert={!isActive}
+          >
+            {banner.link_url ? (
               <Link
-                href={currentBanner.link_url}
-                className="inline-flex items-center justify-center px-6 py-3 bg-primary text-white text-base font-bold rounded-lg hover:bg-primary/90 transition-colors"
+                href={banner.link_url}
+                prefetch={isActive ? undefined : false}
+                className="group absolute inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
               >
-                了解更多
+                {content}
               </Link>
-            )}
+            ) : content}
           </div>
-        </div>
-      )}
+        );
+      })}
 
       {/* 導航箭頭 */}
-      {banners.length > 1 && (
+      {hasControls && (
         <>
           <button
+            type="button"
             onClick={goToPrevious}
-            className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/30 hover:bg-black/50 text-white rounded-full flex items-center justify-center transition-colors"
+            className="absolute left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 motion-safe:transition-colors sm:left-4"
             aria-label="上一張"
           >
             <span className="material-symbols-outlined">chevron_left</span>
           </button>
           <button
+            type="button"
             onClick={goToNext}
-            className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/30 hover:bg-black/50 text-white rounded-full flex items-center justify-center transition-colors"
+            className="absolute right-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 motion-safe:transition-colors sm:right-4"
             aria-label="下一張"
           >
             <span className="material-symbols-outlined">chevron_right</span>
@@ -186,33 +243,22 @@ export default function BannerCarousel({ type, className = "" }: BannerCarouselP
       )}
 
       {/* 指示點 */}
-      {banners.length > 1 && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+      {hasControls && (
+        <div className="absolute bottom-0 left-1/2 z-20 flex -translate-x-1/2 sm:bottom-2">
           {banners.map((_, index) => (
             <button
               key={index}
+              type="button"
               onClick={() => goToSlide(index)}
-              className={`w-3 h-3 rounded-full transition-colors ${
-                index === currentIndex
-                  ? "bg-white"
-                  : "bg-white/50 hover:bg-white/75"
-              }`}
+              className="group px-2 py-2"
               aria-label={`切換到第 ${index + 1} 張`}
-            />
+              aria-current={index === currentIndex ? "true" : undefined}
+            >
+              <span className={`block h-2 rounded-full shadow-sm shadow-black/60 motion-safe:transition-colors ${index === currentIndex ? "w-6 bg-white" : "w-2 bg-white/50 group-hover:bg-white/75"}`} />
+            </button>
           ))}
         </div>
       )}
     </div>
   );
-
-  // 如果有連結，包裝在 Link 中
-  if (currentBanner.link_url && type === "products") {
-    return (
-      <Link href={currentBanner.link_url} className="block">
-        <BannerContent />
-      </Link>
-    );
-  }
-
-  return <BannerContent />;
 }

@@ -591,11 +591,8 @@ function ProductsPageInner() {
       <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Banner - Full Width with rounded corners */}
         <section className="mb-10 px-0 sm:px-2">
-          <div className="rounded-[2.5rem] overflow-hidden shadow-lg shadow-yellow-500/10 border-4 border-white ring-1 ring-gray-100 transform hover:scale-[1.005] transition-transform duration-500">
-             <BannerCarousel
-                type="products"
-                className="w-full h-[250px] sm:h-[350px] md:h-[450px]"
-             />
+          <div className="rounded-2xl sm:rounded-3xl overflow-hidden shadow-lg shadow-yellow-500/10 border-4 border-white ring-1 ring-gray-100">
+            <BannerCarousel type="products" className="w-full" />
           </div>
         </section>
 

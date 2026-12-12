@@ -1,5 +1,41 @@
 import { useState, useEffect } from "react";
 
+async function convertImageToWebp(file: File, image: HTMLImageElement) {
+  const maxDim = 2560;
+  const maxBytes = 5 * 1024 * 1024;
+  const originalTypes = ["image/webp", "image/jpeg", "image/png"];
+  const { naturalWidth: width, naturalHeight: height } = image;
+
+  if (originalTypes.includes(file.type) && width <= maxDim && file.size <= maxBytes) {
+    return file;
+  }
+
+  const scale = Math.min(1, maxDim / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("無法轉換圖片，請改用 WebP、JPEG 或 PNG 檔。");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  const encode = (quality: number) =>
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+
+  const minQuality = 0.75;
+  let quality = 0.92;
+  let blob = await encode(quality);
+  while (blob && blob.size > maxBytes && quality > minQuality) {
+    quality = Math.max(minQuality, quality - 0.08);
+    blob = await encode(quality);
+  }
+
+  if (blob?.type !== "image/webp") throw new Error("無法轉換圖片，請改用 WebP、JPEG 或 PNG 檔。");
+  if (blob.size > maxBytes) throw new Error("圖片轉換後仍超過 5 MB，請縮小檔案後再上傳。");
+
+  const base = file.name.replace(/\.[^/.]+$/, "");
+  return new File([blob], `${base}.webp`, { type: blob.type });
+}
+
 export default function BannerManager() {
   const [bannerTab, setBannerTab] = useState<"index" | "products">("index");
   const [indexBanners, setIndexBanners] = useState<any[]>([]);
@@ -44,67 +80,6 @@ export default function BannerManager() {
     }
   };
 
-  const fileFromBlob = (blob: Blob, filename: string) => {
-    const base = filename.replace(/\.[^/.]+$/, "");
-    return new File([blob], `${base}.webp`, { type: "image/webp" });
-  };
-
-  const convertImageToWebp = async (file: File) => {
-    if (typeof window === "undefined") return file;
-    if (!file.type?.startsWith("image/")) return file;
-    if (file.type === "image/webp" && file.size < 2 * 1024 * 1024) return file;
-
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await createImageBitmap(file).catch(async () => {
-        const el = new Image();
-        el.src = url;
-        await new Promise<void>((resolve, reject) => {
-          el.onload = () => resolve();
-          el.onerror = () => reject(new Error("Image load failed"));
-        });
-        const canvas = document.createElement("canvas");
-        canvas.width = el.naturalWidth || el.width;
-        canvas.height = el.naturalHeight || el.height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("Canvas not supported");
-        ctx.drawImage(el, 0, 0);
-        const bmp = await createImageBitmap(canvas);
-        return bmp;
-      });
-
-      const maxDim = 1920;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      const w = Math.max(1, Math.round(img.width * scale));
-      const h = Math.max(1, Math.round(img.height * scale));
-
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return file;
-      ctx.drawImage(img, 0, 0, w, h);
-
-      const encode = (quality: number) =>
-        new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), "image/webp", quality));
-
-      let quality = 0.82;
-      let blob = await encode(quality);
-      const maxBytes = 2.5 * 1024 * 1024;
-      while (blob && blob.size > maxBytes && quality > 0.5) {
-        quality = Math.max(0.5, quality - 0.08);
-        blob = await encode(quality);
-      }
-
-      if (!blob) return file;
-      return fileFromBlob(blob, file.name);
-    } catch {
-      return file;
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  };
-
   const fetchIndexInterval = async () => {
     try {
       const res = await fetch("/api/banner-settings?page_type=index");
@@ -134,11 +109,20 @@ export default function BannerManager() {
 
   const handleUpload = async (file: File | undefined, onSuccess: (url: string) => void) => {
     if (!file) return;
-    const formData = new FormData();
-    const processedFile = await convertImageToWebp(file);
-    formData.append("file", processedFile);
+    const url = URL.createObjectURL(file);
     setBannerLoading(true);
     try {
+      const image = new Image();
+      image.src = url;
+      await image.decode().catch(() => {
+        throw new Error("無法讀取圖片，請選擇可開啟的圖片檔。");
+      });
+      if (image.naturalWidth < 1600 && !confirm(`圖片寬度僅 ${image.naturalWidth} px，前台顯示可能模糊，仍要上傳嗎？`)) {
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", await convertImageToWebp(file, image));
 
       const res = await fetch("/api/upload", {
         method: "POST",
@@ -166,8 +150,9 @@ export default function BannerManager() {
       }
     } catch (e) {
       console.error(e);
-      alert("Upload failed");
+      alert(e instanceof Error ? e.message : "Upload failed");
     } finally {
+      URL.revokeObjectURL(url);
       setBannerLoading(false);
     }
   };
@@ -362,9 +347,14 @@ export default function BannerManager() {
                   <input value={newIndexBanner.image_url} onChange={(e) => setNewIndexBanner({ ...newIndexBanner, image_url: e.target.value })} className="mt-1 w-full rounded-lg border border-border-light bg-background-light px-3 py-2 text-sm" placeholder="輸入網址或上傳圖片" />
                   <label className="mt-1 flex items-center justify-center px-3 py-2 bg-gray-100 border border-border-light rounded-lg cursor-pointer hover:bg-gray-200">
                     <span className="material-symbols-outlined text-sm">upload</span>
-                    <input type="file" className="hidden" accept="image/*" onChange={(e) => handleUpload(e.target.files?.[0], (url) => setNewIndexBanner({ ...newIndexBanner, image_url: url }))} />
+                    <input type="file" className="hidden" accept="image/*" onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      e.currentTarget.value = "";
+                      handleUpload(file, (url) => setNewIndexBanner((draft) => ({ ...draft, image_url: url })));
+                    }} />
                   </label>
                 </div>
+                <p className="mt-1 text-xs text-text-secondary-light">建議尺寸 2560×1280（2:1），最小 1920×960</p>
               </div>
               <div>
                 <label className="text-sm text-text-secondary-light">連結（可選）</label>
@@ -441,9 +431,14 @@ export default function BannerManager() {
                   <input value={newProductsBanner.image_url} onChange={(e) => setNewProductsBanner({ ...newProductsBanner, image_url: e.target.value })} className="mt-1 w-full rounded-lg border border-border-light bg-background-light px-3 py-2 text-sm" placeholder="輸入網址或上傳圖片" />
                   <label className="mt-1 flex items-center justify-center px-3 py-2 bg-gray-100 border border-border-light rounded-lg cursor-pointer hover:bg-gray-200">
                     <span className="material-symbols-outlined text-sm">upload</span>
-                    <input type="file" className="hidden" accept="image/*" onChange={(e) => handleUpload(e.target.files?.[0], (url) => setNewProductsBanner({ ...newProductsBanner, image_url: url }))} />
+                    <input type="file" className="hidden" accept="image/*" onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      e.currentTarget.value = "";
+                      handleUpload(file, (url) => setNewProductsBanner((draft) => ({ ...draft, image_url: url })));
+                    }} />
                   </label>
                 </div>
+                <p className="mt-1 text-xs text-text-secondary-light">建議尺寸 2400×800（3:1）</p>
               </div>
               <div>
                 <label className="text-sm text-text-secondary-light">排序（數字越小越前面）</label>
