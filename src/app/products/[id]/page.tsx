@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { resolveUnitPrice } from "@/lib/pricing";
 import Link from "next/link";
+import LogoLoader from "@/components/LogoLoader";
 import { useParams, useRouter } from "next/navigation";
 import { getSessionUser, signOut } from "@/lib/authClient";
 import CartBadge from "@/components/CartBadge";
@@ -101,10 +102,12 @@ export default function ProductDetailPage() {
 
   // 會員權限
   const { loading: permissionsLoading, error: permissionsError, data: permissions } = useMemberPermissions();
-  const canViewProduct = !!permissions && permissions.permissions.can_view_products && permissions.tier !== "guest";
+  // Guest 可瀏覽熱銷商品內容（不含價格，不可購買）；是否為熱銷商品由 API 判斷
+  const isGuestPreview = permissions?.tier === "guest";
+  const canViewProduct = !!permissions && (isGuestPreview || permissions.permissions.can_view_products);
   // 已登入但等級不足（guest）時不導回登入頁，避免登入後又被踢回登入頁的循環
   const isLoggedOut = !permissionsLoading && !permissions && !permissionsError;
-  const needsUpgrade = !!permissions && !canViewProduct;
+  const needsUpgrade = !!permissions && (isGuestPreview || !canViewProduct);
 
   useEffect(() => {
     if (isLoggedOut) {
@@ -144,7 +147,7 @@ export default function ProductDetailPage() {
           permissionsError
             ? permissionsError
             : permissions
-              ? "Guest 會員需儲值升級為 Retail 會員後才能瀏覽商品，請至會員中心辦理升級"
+              ? "您的會員等級目前無法瀏覽此商品，請聯繫管理員"
               : "請註冊或登入會員後查看商品"
         );
         return;
@@ -223,11 +226,11 @@ export default function ProductDetailPage() {
       }
     };
 
-    // 只有在商品載入成功後才獲取相關商品
-    if (product && !loading) {
+    // 只有在商品載入成功後才獲取相關商品；Guest 僅能看熱銷商品，不顯示相關商品
+    if (product && !loading && !isGuestPreview) {
       fetchRelatedProducts();
     }
-  }, [params.id, product, loading]);
+  }, [params.id, product, loading, isGuestPreview]);
 
   const getUnitPrice = () =>
     resolveUnitPrice({
@@ -386,7 +389,7 @@ export default function ProductDetailPage() {
         </header>
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
           <div className="flex items-center justify-center min-h-96">
-            <p className="text-gray-600 text-lg">載入中...</p>
+            <LogoLoader label="商品載入中" />
           </div>
         </main>
       </div>
@@ -674,7 +677,9 @@ export default function ProductDetailPage() {
               <div className="flex flex-col gap-2">
                 {/* 根據會員等級顯示價格 */}
                 {permissions?.permissions.price_type === 'none' && (
-                  <p className="text-lg text-gray-500">登入後可見價格</p>
+                  <p className="text-lg text-gray-500">
+                    {isGuestPreview ? "升級 Retail 會員後可見價格並購買" : "登入後可見價格"}
+                  </p>
                 )}
                 {permissions?.permissions.price_type === 'retail' && (
                   <div>
@@ -782,6 +787,14 @@ export default function ProductDetailPage() {
             </div>
 
             {/* Add to Cart & View Cart */}
+            {isGuestPreview ? (
+              <Link
+                href="/member"
+                className="flex items-center justify-center font-bold py-2 px-4 rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors"
+              >
+                前往會員中心升級 Retail 會員
+              </Link>
+            ) : (
             <div className="flex gap-4">
               <div className="flex items-center border border-gray-300 rounded-lg">
                 <button
@@ -828,8 +841,10 @@ export default function ProductDetailPage() {
                 </Link>
               )}
             </div>
+            )}
 
             {/* Related Products */}
+            {!isGuestPreview && (
             <div className="mt-8 pt-8 border-t border-gray-200">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">相關商品</h3>
               {relatedLoading ? (
@@ -872,6 +887,7 @@ export default function ProductDetailPage() {
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </main>

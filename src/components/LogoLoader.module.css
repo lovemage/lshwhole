@@ -1,0 +1,130 @@
+/* Little sweet home 手繪感載入動畫：
+   - .glyph（外層）：字母依序「點亮」— 放大、加深、回落，像一筆一筆被描上去
+   - .ink（內層）：逐格抖動（boil），用 steps 模擬手繪動畫每格線條微微不同 */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.logo {
+  position: relative;
+  width: 132px;
+  aspect-ratio: 600 / 977;
+}
+
+.glyph {
+  position: absolute;
+  display: block;
+  animation: twinkle 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation-delay: calc(var(--i, 0) * 110ms);
+  transform-origin: 50% 70%;
+}
+
+.ink {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  animation: boil 0.375s steps(1, end) infinite;
+  animation-delay: calc(var(--i, 0) * -125ms);
+}
+
+.glyph:nth-child(3n + 1) .ink {
+  animation-name: boil-b;
+}
+
+.glyph:nth-child(3n + 2) .ink {
+  animation-name: boil-c;
+}
+
+.door {
+  animation: door-sway 3.2s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+.door .ink {
+  animation-duration: 0.5s;
+}
+
+@keyframes boil {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  33% { transform: translate(0.6px, -0.5px) rotate(-1.4deg); }
+  66% { transform: translate(-0.5px, 0.4px) rotate(1.1deg); }
+}
+
+@keyframes boil-b {
+  0% { transform: translate(0.4px, 0.3px) rotate(1deg); }
+  33% { transform: translate(-0.6px, 0) rotate(-0.8deg); }
+  66% { transform: translate(0, -0.6px) rotate(1.5deg); }
+}
+
+@keyframes boil-c {
+  0% { transform: translate(-0.4px, -0.3px) rotate(-1.2deg); }
+  33% { transform: translate(0.5px, 0.5px) rotate(0.6deg); }
+  66% { transform: translate(0.3px, -0.4px) rotate(-0.4deg); }
+}
+
+@keyframes twinkle {
+  0%, 46%, 100% {
+    opacity: 0.8;
+    transform: scale(1);
+    filter: none;
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.12) rotate(-3deg);
+    filter: brightness(0.72) saturate(1.8);
+  }
+  24% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0deg);
+    filter: brightness(0.85) saturate(1.4);
+  }
+}
+
+@keyframes door-sway {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(1.5deg); }
+}
+
+.label {
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  color: #6b5b68;
+}
+
+.dots span {
+  display: inline-block;
+  animation: dot 1.2s steps(1, end) infinite;
+}
+
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dot {
+  0%, 100% { opacity: 0.2; }
+  40% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink,
+  .door {
+    animation: none;
+  }
+
+  .glyph {
+    animation: twinkle-soft 3.2s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * 150ms);
+  }
+
+  .door {
+    animation: none;
+  }
+
+  @keyframes twinkle-soft {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; }
+  }
+}

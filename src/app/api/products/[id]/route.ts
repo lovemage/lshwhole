@@ -17,6 +17,8 @@ export async function GET(
 
     // 解析目前會員 tier，用來決定是否顯示批發價
     let userTier: "retail" | "wholesale" | "vip" | null = null;
+    // Guest 會員可瀏覽熱銷商品內容，但不提供任何價格
+    let guestPreview = false;
     const user = await getCurrentUser();
 
     if (user?.isAdmin) {
@@ -44,17 +46,17 @@ export async function GET(
         }
 
         if (profile.tier === "guest") {
-          return NextResponse.json({ error: "請註冊或登入會員後瀏覽商品" }, { status: 403 });
+          guestPreview = true;
+        } else {
+          userTier = profile.tier as "retail" | "wholesale" | "vip";
         }
-
-        userTier = profile.tier as "retail" | "wholesale" | "vip";
       } catch (e) {
         console.error("resolve user tier failed in /api/products/[id]", e);
         return NextResponse.json({ error: "驗證失敗" }, { status: 401 });
       }
     }
 
-    if (!userTier) {
+    if (!userTier && !guestPreview) {
       return NextResponse.json({ error: "請登入後查看商品" }, { status: 401 });
     }
 
@@ -71,13 +73,20 @@ export async function GET(
     const { data: product, error } = await admin
       .from("products")
       .select(
-        "id, sku, title_zh, title_original, desc_zh, desc_original, retail_price_twd, wholesale_price_twd, status, created_at, updated_at, specs, original_url"
+        "id, sku, title_zh, title_original, desc_zh, desc_original, retail_price_twd, wholesale_price_twd, status, is_hot, created_at, updated_at, specs, original_url"
       )
       .eq("id", productId)
       .single();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    if (guestPreview && !(product.is_hot && product.status === "published")) {
+      return NextResponse.json(
+        { error: "Guest 會員僅能瀏覽熱銷商品，升級 Retail 會員後即可瀏覽全部商品" },
+        { status: 403 }
+      );
     }
 
     // 若會員有國家（L1）限制，檢查商品是否屬於可瀏覽的國家
@@ -127,7 +136,7 @@ export async function GET(
       title_original: product.title_original,
       desc_zh: absolutizeDescHtml(product.desc_zh, product.original_url),
       desc_original: absolutizeDescHtml(product.desc_original, product.original_url),
-      retail_price_twd: product.retail_price_twd,
+      retail_price_twd: guestPreview ? null : product.retail_price_twd,
       wholesale_price_twd: isWholesaleTier ? product.wholesale_price_twd : null,
       status: product.status,
       created_at: product.created_at,
@@ -140,7 +149,7 @@ export async function GET(
         is_description: img.is_description ?? false,
       })),
       specs: product.specs,
-      variants: variants || [],
+      variants: (variants || []).map((v: any) => (guestPreview ? { ...v, price: null } : v)),
     };
 
     return NextResponse.json(productWithImages);

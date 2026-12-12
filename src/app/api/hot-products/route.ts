@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getVisibleProductIds } from "@/lib/productAccess";
+import { getCurrentUser } from "@/lib/auth";
+
+/** 依會員等級決定可看到的價格：未登入／guest 無價格、retail 僅零售價 */
+async function resolvePriceAccess(): Promise<"none" | "retail" | "wholesale"> {
+  const user = await getCurrentUser();
+  if (!user) return "none";
+  if (user.isAdmin) return "wholesale";
+  const { data: profile } = await db().from("profiles").select("tier").eq("user_id", user.id).single();
+  const tier = (profile as { tier?: string } | null)?.tier;
+  if (tier === "wholesale" || tier === "vip") return "wholesale";
+  if (tier === "retail") return "retail";
+  return "none";
+}
 
 /**
  * GET /api/hot-products
@@ -39,6 +52,7 @@ export async function GET(request: NextRequest) {
 
     // 轉換格式以符合前端預期
     const visibleIds = await getVisibleProductIds();
+    const priceAccess = await resolvePriceAccess();
     const formattedProducts = (hotProducts || []).filter((p: any) => !visibleIds || visibleIds.includes(p.id)).map((p: any) => {
       // 取得第一張圖片作為封面
       let coverImage = null;
@@ -51,8 +65,8 @@ export async function GET(request: NextRequest) {
       return {
         id: p.id,
         title: p.title_zh || p.title_original || "未命名商品",
-        retail_price_twd: p.retail_price_twd,
-        wholesale_price_twd: p.wholesale_price_twd, // 前端頁面可能需要此欄位顯示批發價
+        retail_price_twd: priceAccess === "none" ? null : p.retail_price_twd,
+        wholesale_price_twd: priceAccess === "wholesale" ? p.wholesale_price_twd : null,
         cover_image_url: coverImage,
       };
     });

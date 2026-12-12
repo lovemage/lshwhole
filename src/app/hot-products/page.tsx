@@ -77,7 +77,9 @@ export default function HotProductsPage() {
                     <div className="mt-2 flex flex-col items-start gap-1">
                       {/* 根據會員等級顯示價格 */}
                       {permissions?.permissions.price_type === 'none' && (
-                        <p className="text-sm text-gray-500">登入後可見價格</p>
+                        <p className="text-sm text-gray-500">
+                          {permissions.tier === 'guest' ? '升級 Retail 會員後可見價格' : '登入後可見價格'}
+                        </p>
                       )}
                       {permissions?.permissions.price_type === 'retail' && (
                         <>
