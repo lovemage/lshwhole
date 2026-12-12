@@ -1,6 +1,20 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import dynamic from "next/dynamic";
 import "react-quill-new/dist/quill.snow.css";
+import {
+  EMAIL_TEMPLATE_GROUPS,
+  EMAIL_TEMPLATE_META,
+  fillTemplateSample,
+  missingRequiredVariables,
+} from "@/lib/emailTemplateMeta";
+
+type EditorMode = "preview" | "html" | "visual";
+
+const EDITOR_MODES: { id: EditorMode; label: string }[] = [
+  { id: "preview", label: "預覽" },
+  { id: "html", label: "HTML 原始碼" },
+  { id: "visual", label: "視覺編輯" },
+];
 
 // Dynamic import for ReactQuill to avoid SSR issues
 const ReactQuill = dynamic(() => import("react-quill-new"), { ssr: false }) as any;
@@ -31,7 +45,11 @@ export default function EmailTemplateManager() {
   const [formData, setFormData] = useState({ subject: "", body: "" });
   const [saving, setSaving] = useState(false);
   const [sendingPromo, setSendingPromo] = useState(false);
+  const [editorMode, setEditorMode] = useState<EditorMode>("preview");
+  const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const quillRef = useRef<any>(null);
+  const htmlRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
 
   // Product Selection for Promo
   const [products, setProducts] = useState<any[]>([]);
@@ -115,9 +133,21 @@ export default function EmailTemplateManager() {
     }
   };
 
+  const isDirty =
+    selectedTemplate !== null &&
+    (formData.subject !== selectedTemplate.subject || formData.body !== selectedTemplate.body);
+
   const handleSelect = (t: EmailTemplate) => {
+    if (t.id === selectedTemplate?.id) return;
+    if (isDirty && !confirm("目前的修改尚未儲存，確定要切換模板嗎？")) return;
     setSelectedTemplate(t);
     setFormData({ subject: t.subject, body: t.body });
+    setEditorMode("preview");
+    setStatus(null);
+    // 手機版列表在上、編輯區在下，選取後捲到編輯區
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
     if (t.key === 'new_product_promo') {
       fetchProducts(selectedL3 || selectedL2 || selectedL1 || null);
     }
@@ -157,24 +187,70 @@ export default function EmailTemplateManager() {
 
   const handleSave = async () => {
     if (!selectedTemplate) return;
+    const missing = missingRequiredVariables(selectedTemplate.key, formData.subject, formData.body);
+    if (missing.length) {
+      setStatus({ type: "error", text: `內容必須包含變數 ${missing.join("、")}，否則信件無法正常使用。` });
+      return;
+    }
     try {
       setSaving(true);
+      setStatus(null);
       const res = await fetch(`/api/admin/email-templates/${selectedTemplate.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
       });
-      if (res.ok) {
-        alert("模板已更新");
-        fetchTemplates();
+      const result = await res.json().catch(() => null);
+      if (res.ok && result) {
+        setSelectedTemplate(result);
+        setFormData({ subject: result.subject, body: result.body });
+        setTemplates((list) => list.map((t) => (t.id === result.id ? result : t)));
+        setStatus({ type: "success", text: "模板已儲存，之後寄出的信件會使用新內容。" });
       } else {
-        alert("更新失敗");
+        setStatus({ type: "error", text: result?.error || "儲存失敗，請稍後重試。" });
       }
     } catch (err) {
       console.error("Failed to save template:", err);
-      alert("更新失敗");
+      setStatus({ type: "error", text: "儲存失敗，請檢查網路連線後重試。" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    if (!selectedTemplate) return;
+    setFormData({ subject: selectedTemplate.subject, body: selectedTemplate.body });
+    setStatus(null);
+  };
+
+  /** 插入變數：HTML 模式插在游標處、視覺模式插在編輯器選取處、預覽模式複製到剪貼簿。 */
+  const insertVariable = async (key: string) => {
+    const token = `{${key}}`;
+    if (editorMode === "html" && htmlRef.current) {
+      const el = htmlRef.current;
+      const start = el.selectionStart ?? formData.body.length;
+      const end = el.selectionEnd ?? start;
+      const body = formData.body.slice(0, start) + token + formData.body.slice(end);
+      setFormData((prev) => ({ ...prev, body }));
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start + token.length, start + token.length);
+      });
+      return;
+    }
+    if (editorMode === "visual") {
+      const quill = quillRef.current?.getEditor();
+      if (quill) {
+        const range = quill.getSelection(true);
+        quill.insertText(range?.index ?? quill.getLength() - 1, token, "user");
+        return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(token);
+      setStatus({ type: "success", text: `已複製 ${token}，可貼到主旨或內容中。` });
+    } catch {
+      setStatus({ type: "error", text: `無法複製，請手動輸入 ${token}。` });
     }
   };
 
@@ -275,87 +351,67 @@ export default function EmailTemplateManager() {
     }
   }), []);
 
-  const templateNames: Record<string, string> = {
-    order_created: "訂單確認通知 (下單後)",
-    order_arrived: "商品抵達台灣通知",
-    upgrade_success: "會員升級成功通知",
-    upgrade_failed: "會員升級失敗通知",
-    topup_success: "儲值成功通知",
-    topup_failed: "儲值失敗通知",
-    new_product_promo: "新品上架促銷通知",
-    admin_topup_notification: "管理員通知 - 會員儲值申請",
-  };
+  const templateName = (key: string) => EMAIL_TEMPLATE_META[key]?.name || key;
+  const groupedTemplates = [
+    ...EMAIL_TEMPLATE_GROUPS.map((g) => ({
+      ...g,
+      items: templates.filter((t) => EMAIL_TEMPLATE_META[t.key]?.group === g.id),
+    })),
+    { id: "other", label: "其他", items: templates.filter((t) => !EMAIL_TEMPLATE_META[t.key]) },
+  ].filter((g) => g.items.length > 0);
+  const selectedMeta = selectedTemplate ? EMAIL_TEMPLATE_META[selectedTemplate.key] : undefined;
 
   return (
     <div className="py-6 space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Template List */}
-        <div className="md:col-span-1 space-y-4">
-          {/* Promo Templates */}
-          <div className="rounded-xl border border-border-light bg-card-light overflow-hidden">
-            <div className="p-4 border-b border-border-light bg-blue-50">
-              <h3 className="font-bold text-primary">行銷推廣</h3>
-            </div>
-            <div className="divide-y divide-border-light">
-              {templates.filter(t => t.key === 'new_product_promo').map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => handleSelect(t)}
-                  className={`w-full text-left p-4 hover:bg-background-light transition-colors ${selectedTemplate?.id === t.id ? "bg-primary/5 border-l-4 border-primary" : ""
-                    }`}
-                >
-                  <p className="font-medium text-text-primary-light">
-                    {templateNames[t.key] || t.key}
-                  </p>
-                  <p className="text-xs text-text-secondary-light truncate mt-1">
-                    {t.subject}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* System Templates */}
-          <div className="rounded-xl border border-border-light bg-card-light overflow-hidden">
-            <div className="p-4 border-b border-border-light bg-background-light">
-              <h3 className="font-bold text-text-primary-light">系統通知</h3>
-            </div>
-            <div className="divide-y divide-border-light">
-              {loading ? (
-                <p className="p-4 text-text-secondary-light">載入中...</p>
-              ) : templates.length === 0 ? (
-                <p className="p-4 text-text-secondary-light">無模板資料</p>
-              ) : (
-                templates.filter(t => t.key !== 'new_product_promo').map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => handleSelect(t)}
-                    className={`w-full text-left p-4 hover:bg-background-light transition-colors ${selectedTemplate?.id === t.id ? "bg-primary/5 border-l-4 border-primary" : ""
-                      }`}
-                  >
-                    <p className="font-medium text-text-primary-light">
-                      {templateNames[t.key] || t.key}
-                    </p>
-                    <p className="text-xs text-text-secondary-light truncate mt-1">
-                      {t.subject}
-                    </p>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
+        <div className="md:col-span-1 rounded-xl border border-border-light bg-card-light overflow-hidden self-start">
+          {loading ? (
+            <p className="p-4 text-sm text-text-secondary-light">載入中...</p>
+          ) : templates.length === 0 ? (
+            <p className="p-4 text-sm text-text-secondary-light">尚無模板資料</p>
+          ) : (
+            groupedTemplates.map((group) => (
+              <div key={group.id} className="border-b border-border-light last:border-b-0">
+                <h3 className="px-4 pt-4 pb-2 text-xs font-bold text-text-secondary-light">{group.label}</h3>
+                <div className="pb-2">
+                  {group.items.map((t) => {
+                    const active = selectedTemplate?.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => handleSelect(t)}
+                        aria-current={active ? "true" : undefined}
+                        className={`w-full text-left px-4 py-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${
+                          active ? "bg-primary/20" : "hover:bg-background-light"
+                        }`}
+                      >
+                        <p className={`text-sm ${active ? "font-bold text-text-primary-light" : "font-medium text-text-primary-light"}`}>
+                          {templateName(t.key)}
+                        </p>
+                        <p className="text-xs text-text-secondary-light truncate mt-1">{t.subject}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
         {/* Editor */}
-        <div className="md:col-span-2 rounded-xl border border-border-light bg-card-light p-6">
+        <div ref={editorRef} className="md:col-span-2 scroll-mt-4 rounded-xl border border-border-light bg-card-light p-6">
           {selectedTemplate ? (
             <div className="space-y-4">
               <div className="flex justify-between items-start">
                 <div>
-                  <label className="block text-sm font-medium text-text-primary-light mb-1">模板類型</label>
-                  <div className="text-sm text-text-secondary-light">
-                    {templateNames[selectedTemplate.key] || selectedTemplate.key} ({selectedTemplate.key})
-                  </div>
+                  <h2 className="text-lg font-bold text-text-primary-light">
+                    {templateName(selectedTemplate.key)}
+                  </h2>
+                  <p className="text-sm text-text-secondary-light mt-1">
+                    {selectedMeta?.description || "系統信件模板"}
+                    <span className="ml-2 font-mono text-xs">({selectedTemplate.key})</span>
+                  </p>
                 </div>
                 {selectedTemplate.key === 'new_product_promo' && (
                   <button
@@ -450,29 +506,131 @@ export default function EmailTemplateManager() {
                 </div>
               )}
 
+              {selectedMeta && selectedMeta.variables.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium text-text-primary-light mb-1">可用變數</p>
+                  <p className="text-xs text-text-secondary-light mb-2">
+                    寄信時會自動換成實際資料。
+                    {editorMode === "preview" ? "點一下即可複製。" : "點一下插入到游標位置。"}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedMeta.variables.map((variable) => (
+                      <button
+                        key={variable.key}
+                        type="button"
+                        onClick={() => insertVariable(variable.key)}
+                        title={`範例：${variable.sample.replace(/<[^>]+>/g, " ")}`}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-background-light px-2.5 py-1 text-xs hover:border-primary hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      >
+                        <span className="font-mono">{`{${variable.key}}`}</span>
+                        <span className="text-text-secondary-light">{variable.label}</span>
+                        {variable.required && <span className="font-bold text-danger">必填</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
-                <label className="block text-sm font-medium text-text-primary-light mb-1">
-                  郵件內容 (HTML)
-                </label>
-                <div className="text-xs text-text-secondary-light mb-2">
-                  可用變數: {'{name}'}, {'{order_id}'}, {'{amount}'}, {'{level}'}, {'{reason}'}, {'{product_list}'} 等
+                <div className="flex items-end justify-between border-b border-border-light mb-3">
+                  <p className="text-sm font-medium text-text-primary-light pb-2">郵件內容</p>
+                  <div role="tablist" className="flex gap-4">
+                    {EDITOR_MODES.map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={editorMode === mode.id}
+                        onClick={() => setEditorMode(mode.id)}
+                        className={`-mb-px border-b-2 pb-2 text-sm transition-colors focus:outline-none focus-visible:underline ${
+                          editorMode === mode.id
+                            ? "border-primary font-bold text-text-primary-light"
+                            : "border-transparent text-text-secondary-light hover:text-text-primary-light"
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="bg-white">
-                  <ReactQuill
-                    ref={quillRef}
-                    theme="snow"
+
+                {editorMode === "preview" && (
+                  <div className="rounded-lg border border-border-light overflow-hidden">
+                    <div className="bg-background-light px-4 py-2 text-sm border-b border-border-light">
+                      <span className="text-text-secondary-light">主旨：</span>
+                      <span className="text-text-primary-light">
+                        {fillTemplateSample(formData.subject, selectedTemplate.key)}
+                      </span>
+                    </div>
+                    <iframe
+                      title="信件預覽"
+                      sandbox=""
+                      srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"></head><body style="margin:0;padding:24px;background:#fff">${fillTemplateSample(formData.body, selectedTemplate.key)}</body></html>`}
+                      className="block w-full h-[32rem] bg-white"
+                    />
+                    <p className="px-4 py-2 text-xs text-text-secondary-light border-t border-border-light">
+                      預覽以範例資料代入變數，實際寄出時會換成會員的資料。
+                    </p>
+                  </div>
+                )}
+
+                {editorMode === "html" && (
+                  <textarea
+                    ref={htmlRef}
                     value={formData.body}
-                    onChange={(value: string) => setFormData({ ...formData, body: value })}
-                    modules={modules}
-                    className="h-96 mb-12"
+                    onChange={(e) => setFormData({ ...formData, body: e.target.value })}
+                    spellCheck={false}
+                    aria-label="郵件內容 HTML 原始碼"
+                    className="block w-full h-[32rem] rounded-lg border border-border-light bg-background-light p-3 font-mono text-xs leading-relaxed text-text-primary-light focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
-                </div>
+                )}
+
+                {editorMode === "visual" && (
+                  <>
+                    <p className="text-xs text-text-secondary-light mb-2">
+                      視覺編輯適合修改文字與插入圖片；它可能會移除部分版面樣式（例如置中、按鈕顏色），需要保留原版面請改用「HTML 原始碼」。
+                    </p>
+                    <div className="bg-white">
+                      <ReactQuill
+                        ref={quillRef}
+                        theme="snow"
+                        value={formData.body}
+                        onChange={(value: string, _delta: unknown, source: string) => {
+                          // 只接受使用者輸入；載入時編輯器自動整理 HTML 不算修改
+                          if (source === "user") setFormData((prev) => ({ ...prev, body: value }));
+                        }}
+                        modules={modules}
+                        className="h-96 mb-12"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
-              <div className="flex justify-end pt-4">
+              {status && (
+                <p
+                  role={status.type === "error" ? "alert" : "status"}
+                  className={`rounded-lg px-3 py-2 text-sm ${
+                    status.type === "error" ? "bg-danger/10 text-danger" : "bg-success/10 text-success"
+                  }`}
+                >
+                  {status.text}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-4">
+                {isDirty && <span className="mr-auto text-sm text-text-secondary-light">有尚未儲存的修改</span>}
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  disabled={!isDirty || saving}
+                  className="px-4 py-2 rounded-lg border border-border-light text-sm text-text-primary-light hover:bg-background-light disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  還原
+                </button>
                 <button
                   onClick={handleSave}
-                  disabled={saving}
+                  disabled={saving || !isDirty}
                   className="px-6 py-2 rounded-lg bg-primary text-white font-bold hover:bg-primary/90 disabled:opacity-50"
                 >
                   {saving ? "儲存中..." : "儲存模板"}
