@@ -57,7 +57,6 @@ export default function UpgradeSettings() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rules_text: upgradeSettings.rules_text,
-          bank_account_info: upgradeSettings.bank_account_info,
           agent_fee_twd: upgradeSettings.agent_fee_twd,
           line_link: upgradeSettings.line_link,
         }),
@@ -107,23 +106,9 @@ export default function UpgradeSettings() {
           />
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-text-primary-light mb-1">
-            銀行帳號資訊（顯示於會員中心）
-          </label>
-          <textarea
-            value={upgradeSettings?.bank_account_info ?? ""}
-            onChange={(e) =>
-              setUpgradeSettings((prev) => ({
-                ...prev!,
-                bank_account_info: e.target.value,
-              }))
-            }
-            rows={4}
-            className="w-full rounded-lg border border-border-light bg-background-light px-3 py-2 text-sm whitespace-pre-line"
-            placeholder={"銀行：範例銀行 123 分行\n戶名：範例國際有限公司\n帳號：01234567890123"}
-          />
-        </div>
+        <p className="text-sm text-text-secondary-light">
+          匯款銀行帳號已移至「訂單及會員 › 支付設定」編輯。
+        </p>
 
         <div>
           <label className="block text-sm font-medium text-text-primary-light mb-1">

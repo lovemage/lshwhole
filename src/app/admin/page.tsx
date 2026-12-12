@@ -20,6 +20,7 @@ import LimitedTimeProductManager from "@/components/admin/LimitedTimeProductMana
 import SubAccountManager from "@/components/admin/SubAccountManager";
 import BannerManager from "@/components/admin/BannerManager";
 import ShippingSettings from "@/components/admin/ShippingSettings";
+import PaymentSettings from "@/components/admin/PaymentSettings";
 import EmailTemplateManager from "@/components/admin/EmailTemplateManager";
 import SpecTemplateManager from "@/components/admin/SpecTemplateManager";
 import BlogManager from "@/components/admin/BlogManager";
@@ -121,6 +122,8 @@ function AdminDashboard() {
         return <BannerManager />;
       case "shipping_settings":
         return <ShippingSettings />;
+      case "payment_settings":
+        return <PaymentSettings />;
       case "email_templates":
         return <EmailTemplateManager />;
       case "blog":

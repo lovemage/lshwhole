@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getAgencyFee, RETAIL_MIN_BALANCE, WHOLESALE_MIN_BALANCE } from "@/lib/upgradeRules";
+import { isCardPaymentEnabled } from "@/lib/paymentSettings";
 
 /**
  * GET /api/member/permissions
@@ -41,6 +42,8 @@ export async function GET(request: NextRequest) {
 
     // 根據會員等級定義權限
     const permissions = getPermissionsByTier(profile.tier, await getAgencyFee());
+    // 信用卡支付需管理員於「支付設定」開啟，否則一律隱藏
+    if (permissions.can_use_credit_card && !(await isCardPaymentEnabled())) permissions.can_use_credit_card = false;
     if (profile.allowed_l1_category_ids) {
       (permissions as any).allowed_l1_category_ids = profile.allowed_l1_category_ids;
     }

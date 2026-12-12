@@ -46,13 +46,15 @@ export async function PUT(req: NextRequest) {
     const admin = db();
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
 
-    const rules_text = typeof body.rules_text === "string" ? body.rules_text : null;
-    const bank_account_info =
-      typeof body.bank_account_info === "string" ? body.bank_account_info : null;
-    const line_link = typeof body.line_link === "string" ? body.line_link : null;
+    // 只更新有傳入的欄位（銀行帳號已移至「支付設定」，此處未傳入時不可覆蓋為 null）
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if ("rules_text" in body) patch.wholesale_upgrade_rules = typeof body.rules_text === "string" ? body.rules_text : null;
+    if ("bank_account_info" in body)
+      patch.bank_account_text = typeof body.bank_account_info === "string" ? body.bank_account_info : null;
+    if ("line_link" in body) patch.line_link = typeof body.line_link === "string" ? body.line_link : null;
 
     const rawFee = body.agent_fee_twd;
-    let agent_fee_twd: number | null = null;
+    if ("agent_fee_twd" in body) patch.wholesale_agent_fee_twd = null;
     if (rawFee !== undefined && rawFee !== null && rawFee !== "") {
       const n = Number(rawFee);
       if (!Number.isFinite(n) || n < 0) {
@@ -61,16 +63,8 @@ export async function PUT(req: NextRequest) {
           { status: 400 }
         );
       }
-      agent_fee_twd = Math.floor(n);
+      patch.wholesale_agent_fee_twd = Math.floor(n);
     }
-
-    const patch: Record<string, unknown> = {
-      bank_account_text: bank_account_info,
-      wholesale_upgrade_rules: rules_text,
-      wholesale_agent_fee_twd: agent_fee_twd,
-      line_link: line_link,
-      updated_at: new Date().toISOString(),
-    };
 
     const { data, error } = await admin
       .from("settings_business_info")

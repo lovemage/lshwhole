@@ -61,6 +61,7 @@ export default function CheckoutPage() {
   const [shippingMethod, setShippingMethod] = useState<CheckoutShippingMethod>("HOME");
   const [cvsStore, setCvsStore] = useState<CvsStore | null>(null);
   const [domesticRates, setDomesticRates] = useState<Record<string, number>>({});
+  const [bankAccountInfo, setBankAccountInfo] = useState("");
 
   // 會員權限
   const { loading: permissionsLoading, error: permissionsError, data: permissions } = useMemberPermissions();
@@ -108,6 +109,18 @@ export default function CheckoutPage() {
       window.removeEventListener("storage", onStorage);
     };
   }, []);
+
+  useEffect(() => {
+    fetch("/api/upgrade-settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => setBankAccountInfo(j?.data?.bank_account_info || ""))
+      .catch(() => {});
+  }, []);
+
+  // 信用卡未開放時改回錢包支付
+  useEffect(() => {
+    if (permissions && !permissions.permissions.can_use_credit_card && paymentMethod === "card") setPaymentMethod("wallet");
+  }, [permissions, paymentMethod]);
 
   useEffect(() => {
     fetch("/api/shipping-rates")
@@ -545,8 +558,18 @@ export default function CheckoutPage() {
                       </div>
                     )}
 
-                    {/* 信用卡支付 */}
-                    {permissions?.permissions.can_use_credit_card ? (
+                    {permissions?.permissions.can_use_wallet && walletBalance !== null && walletBalance < total && (
+                      <div className="p-4 rounded-lg bg-gray-50 text-sm text-gray-700 space-y-2">
+                        <p className="font-semibold text-gray-900">錢包餘額不足，請先匯款儲值</p>
+                        {bankAccountInfo && <pre className="whitespace-pre-wrap font-sans">{bankAccountInfo}</pre>}
+                        <p>
+                          匯款後請至 <Link href="/member" className="text-primary hover:underline">會員中心</Link> 提交儲值申請，審核通過後即可完成結帳。
+                        </p>
+                      </div>
+                    )}
+
+                    {/* 信用卡支付：需管理員於後台「支付設定」開啟 */}
+                    {permissions?.permissions.can_use_credit_card && (
                       <div
                         onClick={() => setPaymentMethod("card")}
                         className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${
@@ -570,24 +593,6 @@ export default function CheckoutPage() {
                             </div>
                           </div>
                           <span className="text-2xl">💳</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-4 border-2 rounded-lg border-gray-200 bg-gray-50 opacity-50 cursor-not-allowed">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <input
-                              type="radio"
-                              name="paymentMethod"
-                              disabled
-                              className="w-4 h-4 text-gray-400"
-                            />
-                            <div>
-                              <p className="font-semibold text-gray-500">信用卡支付</p>
-                              <p className="text-sm text-gray-500">升級後可用</p>
-                            </div>
-                          </div>
-                          <span className="text-2xl opacity-50">💳</span>
                         </div>
                       </div>
                     )}

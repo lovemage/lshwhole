@@ -22,6 +22,7 @@ const PAGE_ANNOTATIONS: Record<string, string> = {
   sub_accounts: "小幫手帳號管理",
   banners: "首頁及商品頁廣告圖",
   shipping_settings: "全局運費編輯關聯訂單",
+  payment_settings: "信用卡與匯款帳號設定",
   email_templates: "會員狀態Email管理",
   dashboard: "商店活動摘要",
 };

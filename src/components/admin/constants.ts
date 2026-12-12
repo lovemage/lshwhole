@@ -34,6 +34,7 @@ export const NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { id: "orders", label: "訂單管理", icon: "receipt_long" },
       { id: "shipping_settings", label: "運費管理", icon: "local_shipping" },
+      { id: "payment_settings", label: "支付設定", icon: "payments" },
       { id: "members", label: "會員管理", icon: "group" },
       { id: "upgrade_settings", label: "申請資格", icon: "description" },
       { id: "email_templates", label: "Email 模板", icon: "mail" },
