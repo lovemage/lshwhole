@@ -598,7 +598,25 @@ export default function MemberManager() {
                     <p className="font-medium">{selectedMember.profile.phone || "-"}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-text-secondary-light">收件地址</p>
+                    <p className="text-sm text-text-secondary-light">預設收件方式</p>
+                    <p className="font-medium">
+                      {selectedMember.profile.shipping_method === "CVS"
+                        ? "7-11 店到店"
+                        : selectedMember.profile.shipping_method === "HOME"
+                          ? "宅配到府"
+                          : "-"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-text-secondary-light">常用 7-11 門市</p>
+                    <p className="font-medium">
+                      {selectedMember.profile.cvs_store_name
+                        ? `${selectedMember.profile.cvs_store_name}門市（店號 ${selectedMember.profile.cvs_store_id}）`
+                        : "-"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-text-secondary-light">宅配地址</p>
                     <p className="font-medium">{selectedMember.profile.delivery_address || "-"}</p>
                   </div>
                   <div>

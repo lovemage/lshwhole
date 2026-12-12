@@ -5,6 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSessionUser, signOut } from "@/lib/authClient";
 import { useMemberPermissions } from "@/lib/memberPermissions";
+import { profileRecipient } from "@/lib/shipping";
+import RecipientFields, {
+  EMPTY_RECIPIENT,
+  RecipientSummary,
+  RecipientValue,
+  recipientError,
+  recipientPayload,
+} from "@/components/RecipientFields";
 
 interface OrderItem {
   id: number;
@@ -49,6 +57,10 @@ interface ProfileInfo {
   display_name: string | null;
   phone: string | null;
   delivery_address: string | null;
+  shipping_method: string | null;
+  cvs_store_id: string | null;
+  cvs_store_name: string | null;
+  cvs_store_address: string | null;
   tier: "retail" | "wholesale" | "vip" | null;
   wholesale_upgrade_requested_at: string | null;
   wholesale_upgrade_status: "NONE" | "PENDING" | "APPROVED" | "REJECTED" | null;
@@ -78,11 +90,8 @@ export default function MemberPage() {
 
   // Profile Edit State
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [editForm, setEditForm] = useState({
-    display_name: "",
-    phone: "",
-    delivery_address: "",
-  });
+  const [editForm, setEditForm] = useState<RecipientValue>(EMPTY_RECIPIENT);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
   // Top-up State
@@ -138,17 +147,17 @@ export default function MemberPage() {
             display_name: p.display_name ?? null,
             phone: p.phone ?? null,
             delivery_address: p.delivery_address ?? null,
+            shipping_method: p.shipping_method ?? null,
+            cvs_store_id: p.cvs_store_id ?? null,
+            cvs_store_name: p.cvs_store_name ?? null,
+            cvs_store_address: p.cvs_store_address ?? null,
             tier: (p.tier as ProfileInfo["tier"]) ?? null,
             wholesale_upgrade_requested_at: p.wholesale_upgrade_requested_at ?? null,
             wholesale_upgrade_status:
               (p.wholesale_upgrade_status as ProfileInfo["wholesale_upgrade_status"]) ?? "NONE",
           });
           // Initialize edit form
-          setEditForm({
-            display_name: p.display_name ?? "",
-            phone: p.phone ?? "",
-            delivery_address: p.delivery_address ?? "",
-          });
+          setEditForm(profileRecipient(p));
           setError(null);
         }
 
@@ -481,8 +490,14 @@ export default function MemberPage() {
   };
 
   const handleSaveProfile = async () => {
+    const message = recipientError(editForm);
+    if (message) {
+      setProfileError(message);
+      return;
+    }
     try {
       setProfileSaving(true);
+      setProfileError(null);
       const user = await getSessionUser();
       if (!user) return;
 
@@ -491,21 +506,21 @@ export default function MemberPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify(recipientPayload(editForm)),
       });
 
-      if (!res.ok) {
-        alert("更新失敗");
+      const updatedProfile = await res.json().catch(() => null);
+      if (!res.ok || !updatedProfile) {
+        setProfileError(updatedProfile?.error || "更新失敗，請稍後再試");
         return;
       }
 
-      const updatedProfile = await res.json();
       setProfile((prev) => prev ? ({ ...prev, ...updatedProfile }) : null);
+      setEditForm(profileRecipient(updatedProfile));
       setIsEditingProfile(false);
-      alert("更新成功");
     } catch (e) {
       console.error("Update profile failed:", e);
-      alert("更新失敗，請稍後再試");
+      setProfileError("更新失敗，請稍後再試");
     } finally {
       setProfileSaving(false);
     }
@@ -596,19 +611,15 @@ export default function MemberPage() {
                   onClick={() => setIsEditingProfile(true)}
                   className="text-sm text-primary hover:underline"
                 >
-                  修改收件資料 <span className="text-xs text-gray-500 font-normal ml-1">(注意! Email無法修改)</span>
+                  修改收件資料
                 </button>
               ) : (
                 <div className="flex gap-2">
                   <button 
                     onClick={() => {
                       setIsEditingProfile(false);
-                      // Reset form
-                      setEditForm({
-                        display_name: profile.display_name || "",
-                        phone: profile.phone || "",
-                        delivery_address: profile.delivery_address || "",
-                      });
+                      setProfileError(null);
+                      setEditForm(profileRecipient(profile));
                     }}
                     className="text-sm text-gray-500 hover:text-gray-700"
                     disabled={profileSaving}
@@ -627,11 +638,9 @@ export default function MemberPage() {
             </div>
             
             {!isEditingProfile ? (
-              <div className="space-y-1 text-sm text-gray-700">
-                <p>姓名 / 公司：{profile.display_name || "-"}</p>
+              <div className="space-y-3 text-sm text-gray-700">
+                <RecipientSummary value={profileRecipient(profile)} />
                 <p>Email：{profile.email || "-"}</p>
-                <p>手機：{profile.phone || "-"}</p>
-                <p>寄送地址：{profile.delivery_address || "-"}</p>
                 <p>
                   會員等級：
                   {profile.tier === "vip"
@@ -642,43 +651,21 @@ export default function MemberPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-3 text-sm">
-                <div>
-                  <label className="block text-gray-600 mb-1">姓名 / 公司</label>
-                  <input 
-                    type="text" 
-                    value={editForm.display_name}
-                    onChange={(e) => setEditForm({...editForm, display_name: e.target.value})}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-600 mb-1">Email (不可修改)</label>
-                  <input 
-                    type="text" 
-                    value={profile.email || ""}
-                    disabled
-                    className="w-full border border-gray-200 bg-gray-50 rounded px-3 py-2 text-gray-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-600 mb-1">手機</label>
-                  <input 
-                    type="text" 
-                    value={editForm.phone}
-                    onChange={(e) => setEditForm({...editForm, phone: e.target.value})}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-600 mb-1">寄送地址</label>
-                  <textarea 
-                    value={editForm.delivery_address}
-                    onChange={(e) => setEditForm({...editForm, delivery_address: e.target.value})}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                    rows={2}
-                  />
-                </div>
+              <div className="space-y-4 text-sm">
+                <p className="text-gray-600">Email：{profile.email || "-"}（無法修改）</p>
+                <RecipientFields
+                  stacked
+                  value={editForm}
+                  onChange={(patch) => {
+                    setEditForm((prev) => ({ ...prev, ...patch }));
+                    setProfileError(null);
+                  }}
+                />
+                {profileError && (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-red-700">
+                    {profileError}
+                  </p>
+                )}
               </div>
             )}
           </div>

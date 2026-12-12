@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { saveRecipientToProfile } from "@/lib/profileShipping";
+import { parseRecipient } from "@/lib/shipping";
+
+const SHIPPING_COLUMNS = "shipping_method, cvs_store_id, cvs_store_name, cvs_store_address";
 
 // 會員端：讀取自己的個人資料
 export async function GET(request: NextRequest) {
@@ -15,7 +19,7 @@ export async function GET(request: NextRequest) {
     // 讀取會員資料
     const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select("user_id, email, display_name, phone, delivery_address, tier, is_admin, account_status, login_enabled, last_purchase_date, created_at, wholesale_upgrade_requested_at, wholesale_upgrade_status")
+      .select(`user_id, email, display_name, phone, delivery_address, ${SHIPPING_COLUMNS}, tier, is_admin, account_status, login_enabled, last_purchase_date, created_at, wholesale_upgrade_requested_at, wholesale_upgrade_status`)
       .eq("user_id", user.id)
       .single();
 
@@ -47,31 +51,24 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "未登入" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { display_name, phone, delivery_address } = body;
+    const body = await request.json().catch(() => ({}));
+    const recipient = parseRecipient({
+      name: body?.display_name,
+      phone: body?.phone,
+      method: body?.shipping_method,
+      address: body?.delivery_address,
+      cvsStore: body?.cvs_store,
+    });
+    if (!recipient.ok) {
+      return NextResponse.json({ error: recipient.error }, { status: 400 });
+    }
 
-    const admin = db();
+    await saveRecipientToProfile(user.id, recipient.value);
 
-    // 準備更新資料
-    const updateData: {
-      display_name?: string;
-      phone?: string;
-      delivery_address?: string;
-      updated_at: string;
-    } = {
-      updated_at: new Date().toISOString(),
-    };
-
-    if (display_name !== undefined) updateData.display_name = display_name;
-    if (phone !== undefined) updateData.phone = phone;
-    if (delivery_address !== undefined) updateData.delivery_address = delivery_address;
-
-    // 更新會員資料
-    const { data: profile, error: updateError } = await admin
+    const { data: profile, error: updateError } = await db()
       .from("profiles")
-      .update(updateData)
+      .select(`user_id, email, display_name, phone, delivery_address, ${SHIPPING_COLUMNS}, tier, account_status, login_enabled, last_purchase_date`)
       .eq("user_id", user.id)
-      .select("user_id, email, display_name, phone, delivery_address, tier, account_status, login_enabled, last_purchase_date")
       .single();
 
     if (updateError || !profile) {

@@ -4,6 +4,14 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSessionUser } from "@/lib/authClient";
+import { profileRecipient } from "@/lib/shipping";
+import RecipientFields, {
+  EMPTY_RECIPIENT,
+  RecipientSummary,
+  RecipientValue,
+  recipientError,
+  recipientPayload,
+} from "@/components/RecipientFields";
 
 interface Profile {
   user_id: string;
@@ -11,6 +19,10 @@ interface Profile {
   display_name: string;
   phone: string;
   delivery_address: string;
+  shipping_method: string | null;
+  cvs_store_id: string | null;
+  cvs_store_name: string | null;
+  cvs_store_address: string | null;
   tier: string;
   account_status: string;
   created_at?: string;
@@ -25,11 +37,7 @@ export default function ProfilePage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
-  const [formData, setFormData] = useState({
-    display_name: "",
-    phone: "",
-    delivery_address: "",
-  });
+  const [formData, setFormData] = useState<RecipientValue>(EMPTY_RECIPIENT);
 
   useEffect(() => {
     loadProfile();
@@ -53,11 +61,7 @@ export default function ProfilePage() {
 
       const data = await response.json();
       setProfile(data);
-      setFormData({
-        display_name: data.display_name || "",
-        phone: data.phone || "",
-        delivery_address: data.delivery_address || "",
-      });
+      setFormData(profileRecipient(data));
     } catch (err) {
       console.error("載入個人資料失敗", err);
       setError("載入個人資料失敗");
@@ -66,12 +70,13 @@ export default function ProfilePage() {
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
   const handleSave = async () => {
+    const message = recipientError(formData);
+    if (message) {
+      setError(message);
+      setSuccess(null);
+      return;
+    }
     try {
       setSaving(true);
       setError(null);
@@ -89,7 +94,7 @@ export default function ProfilePage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(recipientPayload(formData)),
       });
 
       if (!response.ok) {
@@ -98,7 +103,8 @@ export default function ProfilePage() {
       }
 
       const updatedProfile = await response.json();
-      setProfile(updatedProfile);
+      setProfile((prev) => (prev ? { ...prev, ...updatedProfile } : updatedProfile));
+      setFormData(profileRecipient(updatedProfile));
       setIsEditing(false);
       setSuccess("個人資料已更新");
     } catch (err: any) {
@@ -111,11 +117,7 @@ export default function ProfilePage() {
 
   const handleCancel = () => {
     if (profile) {
-      setFormData({
-        display_name: profile.display_name || "",
-        phone: profile.phone || "",
-        delivery_address: profile.delivery_address || "",
-      });
+      setFormData(profileRecipient(profile));
     }
     setIsEditing(false);
     setError(null);
@@ -220,71 +222,20 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            {/* 姓名 / 公司 */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                姓名 / 公司 <span className="text-red-500">*</span>
-              </label>
+            {/* 預設收件資料 */}
+            <div className="border-t border-gray-200 pt-6">
+              <h3 className="text-base font-semibold text-gray-900">預設收件資料</h3>
+              <p className="text-sm text-gray-600 mt-1 mb-4">
+                結帳時自動帶入；下單時修改的收件資料也會自動更新到這裡。
+              </p>
               {isEditing ? (
-                <input
-                  type="text"
-                  name="display_name"
-                  value={formData.display_name}
-                  onChange={handleInputChange}
-                  placeholder="請輸入您的姓名或公司名稱"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  required
+                <RecipientFields
+                  value={formData}
+                  onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
                 />
               ) : (
-                <div className="px-4 py-3 bg-gray-50 rounded-lg text-gray-900 border border-gray-200">
-                  {profile.display_name || "未設定"}
-                </div>
+                <RecipientSummary value={profileRecipient(profile)} />
               )}
-            </div>
-
-            {/* 手機 */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                手機 <span className="text-red-500">*</span>
-              </label>
-              {isEditing ? (
-                <input
-                  type="tel"
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleInputChange}
-                  placeholder="請輸入您的手機號碼"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  required
-                />
-              ) : (
-                <div className="px-4 py-3 bg-gray-50 rounded-lg text-gray-900 border border-gray-200">
-                  {profile.phone || "未設定"}
-                </div>
-              )}
-            </div>
-
-            {/* 收件地址 */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                收件地址 <span className="text-red-500">*</span>
-              </label>
-              {isEditing ? (
-                <textarea
-                  name="delivery_address"
-                  value={formData.delivery_address}
-                  onChange={handleInputChange}
-                  placeholder="請輸入完整的收件地址"
-                  rows={3}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  required
-                />
-              ) : (
-                <div className="px-4 py-3 bg-gray-50 rounded-lg text-gray-900 border border-gray-200 whitespace-pre-wrap">
-                  {profile.delivery_address || "未設定"}
-                </div>
-              )}
-              <p className="text-xs text-gray-500 mt-1">此地址將作為下單時的預設收件地址</p>
             </div>
 
             {/* 編輯模式的按鈕 */}

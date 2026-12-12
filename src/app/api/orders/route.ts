@@ -4,7 +4,8 @@ import { sendEmail } from "@/lib/email";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveUnitPrice } from "@/lib/pricing";
 import { getVisibleProductIds } from "@/lib/productAccess";
-import { formatCvsAddress, isCheckoutShippingMethod, parseCvsStore } from "@/lib/shipping";
+import { formatCvsAddress, isCheckoutShippingMethod, parseCvsStore, parseRecipient } from "@/lib/shipping";
+import { saveRecipientToProfile } from "@/lib/profileShipping";
 
 // 會員端：查詢訂單列表
 export async function GET(request: NextRequest) {
@@ -150,10 +151,18 @@ export async function POST(request: NextRequest) {
       shipping_address = formatCvsAddress(store);
     }
 
-    // 驗證收件資訊
+    // 驗證收件資訊（與註冊、會員資料同一套規則）
     if (!recipient_name || !phone || !shipping_address) {
       return NextResponse.json({ error: "請填寫完整的收件資訊" }, { status: 400 });
     }
+    const recipient = parseRecipient({
+      name: recipient_name,
+      phone,
+      method: shipping_method,
+      address: shipping_address,
+      cvsStore: store,
+    });
+    if (!recipient.ok) return NextResponse.json({ error: recipient.error }, { status: 400 });
 
     for (const item of items) {
       const validId = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
@@ -232,10 +241,12 @@ export async function POST(request: NextRequest) {
         `INSERT INTO orders (user_id, status, total_twd, tracking_summary, recipient_name, recipient_phone, shipping_address,
                              shipping_method, cvs_store_id, cvs_store_name, cvs_store_address)
          VALUES ($1, 'PENDING', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-        [user.id, total, note || null, recipient_name, phone, shipping_address, shipping_method,
+        [user.id, total, note || null, recipient.value.name, recipient.value.phone, shipping_address, shipping_method,
          store?.id ?? null, store?.name ?? null, store?.address ?? null]
       );
       const id: number = orders[0].id;
+      // 本次收件資訊記為會員預設，下次結帳自動帶入
+      await saveRecipientToProfile(user.id, recipient.value, client);
       await client.query(
         `WITH hold AS (
            INSERT INTO wallet_holds (user_id, order_id, state, amount_total_twd) VALUES ($1, $2, 'FROZEN', $3) RETURNING id

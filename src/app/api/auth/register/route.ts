@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createUser, isValidEmail, isValidPassword, normalizeEmail, verifyRegisterCode } from "@/lib/auth";
-
-const text = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 500) : "");
+import { parseRecipient } from "@/lib/shipping";
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,6 +9,14 @@ export async function POST(request: NextRequest) {
 
     if (!isValidEmail(email)) return NextResponse.json({ error: "Email 格式不正確" }, { status: 400 });
     if (!isValidPassword(body?.password)) return NextResponse.json({ error: "密碼至少 8 碼" }, { status: 400 });
+    const recipient = parseRecipient({
+      name: body?.displayName,
+      phone: body?.phone,
+      method: body?.shippingMethod,
+      address: body?.deliveryAddress,
+      cvsStore: body?.cvsStore,
+    });
+    if (!recipient.ok) return NextResponse.json({ error: recipient.error }, { status: 400 });
     if (body?.termsAccepted !== true) {
       return NextResponse.json({ error: "請同意服務條款和隱私政策" }, { status: 400 });
     }
@@ -21,9 +28,11 @@ export async function POST(request: NextRequest) {
     const result = await createUser({
       email,
       password: body.password,
-      displayName: text(body.displayName),
-      phone: text(body.phone),
-      deliveryAddress: text(body.deliveryAddress),
+      displayName: recipient.value.name,
+      phone: recipient.value.phone,
+      deliveryAddress: recipient.value.address,
+      shippingMethod: recipient.value.method,
+      cvsStore: recipient.value.cvsStore,
       termsAccepted: true,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });

@@ -2,6 +2,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { postAuth } from "@/lib/authClient";
+import RecipientFields, { EMPTY_RECIPIENT, RecipientValue, recipientError } from "@/components/RecipientFields";
+
+// 瀏覽器擋彈出視窗時，7-11 地圖會在同分頁開啟；先暫存表單（不含密碼），選完門市返回後還原
+const DRAFT_KEY = "lsx_register_draft";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -14,12 +18,36 @@ export default function RegisterPage() {
     email: "",
     password: "",
     confirmPassword: "",
-    displayName: "",
-    phone: "",
-    deliveryAddress: "",
     code: "",
     termsAccepted: false,
   });
+
+  const [recipient, setRecipient] = useState<RecipientValue>(EMPTY_RECIPIENT);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      window.sessionStorage.removeItem(DRAFT_KEY);
+      const draft = JSON.parse(raw);
+      setFormData((prev) => ({ ...prev, email: draft.email || "", code: draft.code || "" }));
+      // 門市由選店 hook 從 localStorage 帶回，這裡不覆蓋
+      setRecipient((prev) => ({ ...prev, ...draft.recipient, cvsStore: prev.cvsStore ?? draft.recipient?.cvsStore ?? null }));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const saveDraft = () => {
+    try {
+      window.sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ email: formData.email, code: formData.code, recipient: { ...recipient, method: "CVS" } })
+      );
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -76,6 +104,13 @@ export default function RegisterPage() {
       return;
     }
 
+    const recipientMessage = recipientError(recipient);
+    if (recipientMessage) {
+      setError(recipientMessage);
+      setLoading(false);
+      return;
+    }
+
     if (!formData.termsAccepted) {
       setError("請同意服務條款和隱私政策");
       setLoading(false);
@@ -86,9 +121,11 @@ export default function RegisterPage() {
       const message = await postAuth("register", {
         email: formData.email,
         password: formData.password,
-        displayName: formData.displayName,
-        phone: formData.phone,
-        deliveryAddress: formData.deliveryAddress,
+        displayName: recipient.name,
+        phone: recipient.phone,
+        shippingMethod: recipient.method,
+        deliveryAddress: recipient.address,
+        cvsStore: recipient.method === "CVS" ? recipient.cvsStore : null,
         code: formData.code,
         termsAccepted: formData.termsAccepted,
       });
@@ -97,7 +134,7 @@ export default function RegisterPage() {
         return;
       }
       router.push("/login?registered=true");
-    } catch (err) {
+    } catch {
       setError("註冊失敗，請稍後重試");
     } finally {
       setLoading(false);
@@ -179,51 +216,25 @@ export default function RegisterPage() {
                     value={formData.code}
                     onChange={(e) => setFormData((prev) => ({ ...prev, code: e.target.value.replace(/\D/g, "") }))}
                     required
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal tracking-widest"
+                    className="form-input flex w-full min-w-0 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal tracking-widest"
                   />
                 </label>
 
-                {/* Display Name */}
-                <label className="flex flex-col">
-                  <p className="text-gray-900 text-sm font-medium pb-2">姓名</p>
-                  <input
-                    type="text"
-                    name="displayName"
-                    placeholder="您的全名"
-                    value={formData.displayName}
-                    onChange={handleChange}
-                    required
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
+                {/* Recipient */}
+                <div className="flex flex-col gap-4 border-t border-gray-200 pt-6">
+                  <div>
+                    <p className="text-gray-900 text-base font-bold">預設收件資料</p>
+                    <p className="text-gray-600 text-sm mt-1">下單時會自動帶入，不用每次重新填寫。</p>
+                  </div>
+                  <RecipientFields
+                    value={recipient}
+                    onChange={(patch) => setRecipient((prev) => ({ ...prev, ...patch }))}
+                    inputClassName="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
+                    beforeSameTabMap={saveDraft}
                   />
-                </label>
+                </div>
 
-                {/* Phone */}
-                <label className="flex flex-col">
-                  <p className="text-gray-900 text-sm font-medium pb-2">電話</p>
-                  <input
-                    type="tel"
-                    name="phone"
-                    placeholder="您的電話號碼"
-                    value={formData.phone}
-                    onChange={handleChange}
-                    required
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
-                  />
-                </label>
-
-                {/* Delivery Address */}
-                <label className="flex flex-col">
-                  <p className="text-gray-900 text-sm font-medium pb-2">收件地址</p>
-                  <textarea
-                    name="deliveryAddress"
-                    placeholder="請輸入完整的收件地址"
-                    value={formData.deliveryAddress}
-                    onChange={handleChange}
-                    required
-                    rows={3}
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary placeholder:text-gray-500 px-4 py-3 text-base font-normal"
-                  />
-                </label>
+                <p className="text-gray-900 text-base font-bold border-t border-gray-200 pt-6">設定登入密碼</p>
 
                 {/* Password */}
                 <label className="flex flex-col">
@@ -235,7 +246,7 @@ export default function RegisterPage() {
                     value={formData.password}
                     onChange={handleChange}
                     required
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
+                    className="form-input flex w-full min-w-0 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
                   />
                 </label>
 
@@ -249,7 +260,7 @@ export default function RegisterPage() {
                     value={formData.confirmPassword}
                     onChange={handleChange}
                     required
-                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
+                    className="form-input flex w-full min-w-0 resize-none overflow-hidden rounded-lg text-gray-900 focus:outline-0 focus:ring-2 focus:ring-primary/50 border border-gray-300 bg-gray-50 focus:border-primary h-12 placeholder:text-gray-500 px-4 text-base font-normal"
                   />
                 </label>
               </div>

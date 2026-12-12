@@ -339,6 +339,8 @@ export interface NewUser {
   displayName?: string;
   phone?: string;
   deliveryAddress?: string;
+  shippingMethod?: "CVS" | "HOME";
+  cvsStore?: { id: string; name: string; address: string } | null;
   /** 有值時建立為管理子帳號 */
   adminPermissions?: string[];
   termsAccepted?: boolean;
@@ -356,8 +358,9 @@ export async function createUser(input: NewUser): Promise<{ ok: true; userId: st
     ]);
     const userId: string = rows[0].id;
     await client.query(
-      `INSERT INTO profiles (user_id, email, display_name, phone, delivery_address, is_admin, terms_accepted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO profiles (user_id, email, display_name, phone, delivery_address, is_admin, terms_accepted_at,
+                             shipping_method, cvs_store_id, cvs_store_name, cvs_store_address)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         userId,
         input.email,
@@ -366,6 +369,10 @@ export async function createUser(input: NewUser): Promise<{ ok: true; userId: st
         input.deliveryAddress || "",
         isAdmin,
         input.termsAccepted ? new Date() : null,
+        input.shippingMethod ?? null,
+        input.cvsStore?.id ?? null,
+        input.cvsStore?.name ?? null,
+        input.cvsStore?.address ?? null,
       ]
     );
     if (isAdmin) {
