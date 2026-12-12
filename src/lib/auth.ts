@@ -104,7 +104,7 @@ type AuthFailure = { ok: false; status: number; error: string };
 // 帳號不存在時也做一次等價運算，避免以回應時間判斷 Email 是否註冊
 let dummyHash: Promise<string> | undefined;
 
-/** 密碼正確後：信任裝置直接登入；新裝置／瀏覽器則寄出登入驗證碼（requireCode）。 */
+/** 密碼正確後：管理員與信任裝置直接登入；其餘新裝置／瀏覽器寄出登入驗證碼（requireCode）。 */
 export async function login(
   email: string,
   password: string,
@@ -137,7 +137,8 @@ export async function login(
   }
 
   await pool().query("DELETE FROM login_failures WHERE email = $1 OR created_at < now() - interval '1 day'", [email]);
-  if (await isTrustedDevice(user.id)) {
+  // 管理員帳號的 Email 不一定是可收信信箱，僅以密碼登入、不寄登入驗證碼
+  if (user.is_admin || (await isTrustedDevice(user.id))) {
     await startSession(user.id, remember);
     return { ok: true, requireCode: false };
   }
